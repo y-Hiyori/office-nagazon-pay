@@ -4,9 +4,9 @@
   padding: 96px 18px 56px;
   box-sizing: border-box;
   background:
-    radial-gradient(900px 420px at 15% -10%, rgba(99, 102, 241, 0.10), transparent 60%),
-    radial-gradient(800px 420px at 90% 0%, rgba(59, 130, 246, 0.08), transparent 55%),
-    linear-gradient(180deg, #f8faff, #eef2ff);
+    radial-gradient(900px 420px at 15% -10%, rgba(139, 30, 63, 0.04), transparent 60%),
+    radial-gradient(800px 420px at 90% 0%, rgba(139, 30, 63, 0.04), transparent 55%),
+    linear-gradient(180deg, #f8f7f8, #f3f1f2);
   font-family: "游ゴシック体", "Yu Gothic", YuGothic, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   color: #1d1d1f;
 }
@@ -130,8 +130,8 @@
 
 .aos-search input:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
+  border-color: #a8325a;
+  box-shadow: 0 0 0 4px rgba(139, 30, 63, 0.14);
 }
 
 .aos-search-clear {
@@ -262,8 +262,8 @@
   flex: 0 0 auto;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: #fdf2f5;
+  color: #8b1e3f;
   font-size: 10px;
   font-weight: 900;
 }
@@ -365,7 +365,7 @@
 .aos-open {
   font-size: 12px;
   font-weight: 900;
-  color: #4338ca;
+  color: #8b1e3f;
   white-space: nowrap;
 }
 

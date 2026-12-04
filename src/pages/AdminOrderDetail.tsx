@@ -554,15 +554,15 @@ export default function AdminOrderDetail() {
                 </div>
               ) : pendingRequest ? (
                 <div className="admin-cancel-request">
-                  <div className="acr-head">
-                    <span className="acr-badge">キャンセル申請中</span>
-                    <span className="acr-date">{fmtDateTime(pendingRequest.created_at)}</span>
+                  <div className="aod-cr-head">
+                    <span className="aod-cr-badge">キャンセル申請中</span>
+                    <span className="aod-cr-date">{fmtDateTime(pendingRequest.created_at)}</span>
                   </div>
-                  <p className="acr-reason">
+                  <p className="aod-cr-reason">
                     <strong>お客様の理由：</strong>
                     {pendingRequest.reason || "（理由なし）"}
                   </p>
-                  <p className="acr-note">
+                  <p className="aod-cr-note">
                     内容を確認して、返金するか却下するかを選んでください。
                   </p>
                 </div>
@@ -678,6 +678,54 @@ export default function AdminOrderDetail() {
 </div>
               </div>
 
+              <h3 className="admin-items-title">購入した商品</h3>
+
+              {items.length === 0 ? (
+                <p className="admin-order-state">購入商品が見つかりませんでした。</p>
+              ) : (
+                items.map((i) => {
+                  const imgSrc = getImageByProductId(i.product_id);
+                  const lineTotal = toNumber(i.price) * toNumber(i.quantity);
+
+                  return (
+                    <div key={i.id} className="admin-item-box">
+                      {imgSrc ? (
+                        <img
+                          src={imgSrc}
+                          className="admin-item-image"
+                          alt={i.product_name || "商品"}
+                        />
+                      ) : (
+                        <div className="admin-noimg">画像なし</div>
+                      )}
+
+                      <p>
+                        <strong>商品名：</strong> {i.product_name || "商品"}
+                      </p>
+                      <p>
+                        <strong>単価：</strong> {formatPrice(i.price)}円
+                        {i.is_sale ? (
+                          <span style={{ marginLeft: 6, padding: "2px 8px", borderRadius: 999, background: "#059669", color: "#fff", fontSize: 11, fontWeight: 800 }}>
+                            セール
+                          </span>
+                        ) : null}
+                        {i.is_sale && i.original_price != null ? (
+                          <span style={{ marginLeft: 6, fontSize: 11, color: "#64748b" }}>
+                            （通常 {formatPrice(i.original_price)}円 → セール価格）
+                          </span>
+                        ) : null}
+                      </p>
+                      <p>
+                        <strong>数量：</strong> {toNumber(i.quantity)}
+                      </p>
+                      <p>
+                        <strong>小計：</strong> {formatPrice(lineTotal)}円
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+
               {canCancel && (
                 <div className={`admin-cancel-box ${pendingRequest ? "is-request" : ""}`}>
                   <div className="acb-head">
@@ -783,53 +831,6 @@ export default function AdminOrderDetail() {
                 </div>
               )}
 
-              <h3 className="admin-items-title">購入した商品</h3>
-
-              {items.length === 0 ? (
-                <p className="admin-order-state">購入商品が見つかりませんでした。</p>
-              ) : (
-                items.map((i) => {
-                  const imgSrc = getImageByProductId(i.product_id);
-                  const lineTotal = toNumber(i.price) * toNumber(i.quantity);
-
-                  return (
-                    <div key={i.id} className="admin-item-box">
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          className="admin-item-image"
-                          alt={i.product_name || "商品"}
-                        />
-                      ) : (
-                        <div className="admin-noimg">画像なし</div>
-                      )}
-
-                      <p>
-                        <strong>商品名：</strong> {i.product_name || "商品"}
-                      </p>
-                      <p>
-                        <strong>単価：</strong> {formatPrice(i.price)}円
-                        {i.is_sale ? (
-                          <span style={{ marginLeft: 6, padding: "2px 8px", borderRadius: 999, background: "#059669", color: "#fff", fontSize: 11, fontWeight: 800 }}>
-                            セール
-                          </span>
-                        ) : null}
-                        {i.is_sale && i.original_price != null ? (
-                          <span style={{ marginLeft: 6, fontSize: 11, color: "#64748b" }}>
-                            （通常 {formatPrice(i.original_price)}円 → セール価格）
-                          </span>
-                        ) : null}
-                      </p>
-                      <p>
-                        <strong>数量：</strong> {toNumber(i.quantity)}
-                      </p>
-                      <p>
-                        <strong>小計：</strong> {formatPrice(lineTotal)}円
-                      </p>
-                    </div>
-                  );
-                })
-              )}
             </>
           )}
         </main>

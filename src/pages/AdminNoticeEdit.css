@@ -42,8 +42,8 @@
   font-weight: 900;
   cursor: pointer;
   color: #fff;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
-  box-shadow: 0 14px 28px rgba(79,70,229,0.22);
+  background: #8b1e3f;
+  box-shadow: 0 14px 28px rgba(139, 30, 63,0.22);
 }
 
 .ane-loading{
@@ -141,5 +141,5 @@
 .ane-preview-l{
   font-size: 12px;
   font-weight: 900;
-  color: rgba(79,70,229,0.95);
+  color: rgba(139, 30, 63,0.95);
 }

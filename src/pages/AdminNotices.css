@@ -43,8 +43,8 @@
   font-weight: 900;
   cursor: pointer;
   color: #fff;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
-  box-shadow: 0 14px 28px rgba(79,70,229,0.22);
+  background: #8b1e3f;
+  box-shadow: 0 14px 28px rgba(139, 30, 63,0.22);
 }
 
 .an-loading{
@@ -150,8 +150,8 @@
   cursor: pointer;
 }
 .an-toggle.on{
-  background: rgba(79,70,229,0.10);
-  color: rgba(79,70,229,0.95);
+  background: rgba(139, 30, 63,0.10);
+  color: rgba(139, 30, 63,0.95);
 }
 .an-toggle.off{
   background: rgba(15,23,42,0.08);
@@ -171,3 +171,10 @@
   color: #fff;
   background: rgba(239,68,68,0.92);
 }
+/* v52：見出しを他の管理画面とそろえ、削除ボタンは控えめな枠線に */
+.an-head { align-items: flex-start; flex-wrap: wrap; }
+.an-title { font-size: 22px; }
+.an-title::after { content: ""; display: block; width: 34px; height: 2px; margin-top: 10px; border-radius: 999px; background: #8b1e3f; }
+.an-lead { margin: 10px 0 0; font-size: 12.5px; color: #64748b; }
+.an-mini.danger { background: #fff; color: #b91c1c; border: 1px solid rgba(185, 28, 28, 0.35); box-shadow: none; }
+.an-mini.danger:hover { background: #fef2f2; }

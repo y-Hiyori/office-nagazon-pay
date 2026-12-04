@@ -3,9 +3,9 @@
 .admin-user-detail-wrap{
   min-height: 100vh;
   background:
-    radial-gradient(1100px 500px at 20% -10%, rgba(99,102,241,0.14), transparent 60%),
-    radial-gradient(900px 500px at 90% 0%, rgba(59,130,246,0.12), transparent 55%),
-    linear-gradient(180deg, #f6f8ff, #eef2ff);
+    radial-gradient(1100px 500px at 20% -10%, rgba(139, 30, 63, 0.04), transparent 60%),
+    radial-gradient(900px 500px at 90% 0%, rgba(139, 30, 63, 0.04), transparent 55%),
+    linear-gradient(180deg, #f8f7f8, #f3f1f2);
 }
 
 .admin-user-detail-page{
@@ -122,8 +122,8 @@
 }
 
 .admin-user-detail-input:focus{
-  border-color: rgba(59,130,246,0.65);
-  box-shadow: 0 0 0 4px rgba(59,130,246,0.18);
+  border-color: rgba(139, 30, 63,0.65);
+  box-shadow: 0 0 0 4px rgba(139, 30, 63,0.18);
 }
 
 .admin-user-detail-primary,
@@ -142,8 +142,8 @@
   padding: 11px 14px;
   border-radius: 14px;
   color: #fff;
-  background: #2563eb;
-  box-shadow: 0 14px 28px rgba(37, 99, 235, 0.25);
+  background: #8b1e3f;
+  box-shadow: 0 14px 28px rgba(139, 30, 63, 0.25);
 }
 
 .admin-user-detail-secondary{
@@ -299,7 +299,7 @@
 }
 
 .admin-user-admin-btn.is-add {
-  background: #4338ca;
+  background: #8b1e3f;
   color: #fff;
   box-shadow: 0 10px 22px rgba(67, 56, 202, 0.22);
 }
@@ -321,3 +321,10 @@
   font-size: 11.5px;
   color: #64748b;
 }
+
+/* v52：操作ボタンを1枚のカードにまとめる／「管理者にする」は枠線の控えめなボタンに */
+.admin-user-actions-title { margin: 0 0 10px; font-size: 14px; font-weight: 900; color: #0f172a; }
+.admin-user-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.admin-user-actions .admin-user-detail-secondary { margin: 0; box-shadow: none; }
+.admin-user-admin-btn.is-add { background: #fff; color: #8b1e3f; border-color: rgba(139, 30, 63, 0.4); box-shadow: none; }
+.admin-user-admin-btn.is-add:hover:not(:disabled) { background: #fdf2f5; }

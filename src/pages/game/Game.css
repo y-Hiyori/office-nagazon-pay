@@ -1071,3 +1071,16 @@ html{
     padding: 4px 8px;
   }
 }
+
+/* 名前入力欄（以前は管理画面のCSSの .input を借りていたので、同じ見た目をここに持つ） */
+.gameNameInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 14px;
+  background: #fff;
+  color: #111827;
+  outline: none;
+}
+.gameNameInput:focus { border-color: rgba(79, 110, 233, 0.45); box-shadow: 0 0 0 4px rgba(79, 110, 233, 0.1); }

@@ -182,13 +182,13 @@ export default function AdminPoints() {
           {msg && <div className="admin-points-msg">{msg}</div>}
 
           {/* 全員付与 */}
-          <section className="ap-card">
-            <h3 className="ap-card-title">全アカウントへ付与</h3>
+          <section className="apt-card">
+            <h3 className="apt-card-title">全アカウントへ付与</h3>
 
-            <div className="ap-row">
-              <label className="ap-label">付与ポイント</label>
+            <div className="apt-row">
+              <label className="apt-label">付与ポイント</label>
               <input
-                className="ap-input"
+                className="apt-input"
                 inputMode="numeric"
                 value={allAmount}
                 placeholder="例：100"
@@ -196,29 +196,29 @@ export default function AdminPoints() {
               />
             </div>
 
-            <button className="ap-btn" disabled={busy} onClick={grantAll}>
+            <button className="apt-btn" disabled={busy} onClick={grantAll}>
               全員に付与
             </button>
           </section>
 
           {/* 特定ユーザー（変更後残高） */}
-          <section className="ap-card">
-            <h3 className="ap-card-title">特定ユーザーのポイント（変更後残高を指定）</h3>
+          <section className="apt-card">
+            <h3 className="apt-card-title">特定ユーザーのポイント（変更後残高を指定）</h3>
 
-            <div className="ap-search">
+            <div className="apt-search">
               <input
-                className="ap-input"
+                className="apt-input"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="名前 or メールで検索"
               />
-              <button className="ap-btn ap-btn-sub" disabled={busy} onClick={searchUsers}>
+              <button className="apt-btn apt-btn-sub" disabled={busy} onClick={searchUsers}>
                 検索
               </button>
             </div>
 
             {users.length > 0 && (
-              <div className="ap-list">
+              <div className="apt-list">
                 {users.map((u) => {
                   const isActive = selected?.id === u.id;
                   const walletReady = wallet && wallet.user_id === u.id;
@@ -226,25 +226,25 @@ export default function AdminPoints() {
                   return (
                     <div key={u.id}>
                       <button
-                        className={`ap-user ${isActive ? "active" : ""}`}
+                        className={`apt-user ${isActive ? "active" : ""}`}
                         onClick={async () => {
                           setSelected(u);
                           await loadWallet(u.id);
                         }}
                         type="button"
                       >
-                        <div className="ap-user-name">{u.name || "（名前なし）"}</div>
-                        <div className="ap-user-email">{u.email || ""}</div>
+                        <div className="apt-user-name">{u.name || "（名前なし）"}</div>
+                        <div className="apt-user-email">{u.email || ""}</div>
                       </button>
 
                       {/* ✅ 選択したアカウントの直下に表示 */}
                       {isActive && (
-                        <div className="ap-inline-form">
-                          <div className="ap-selected">
+                        <div className="apt-inline-form">
+                          <div className="apt-selected">
                             選択中：<b>{selectedLabel}</b>
                           </div>
 
-                          <div className="ap-wallet">
+                          <div className="apt-wallet">
                             現在残高：
                             <b>
                               {" "}
@@ -255,11 +255,11 @@ export default function AdminPoints() {
                             </b>
                           </div>
 
-                          <div className="ap-row">
-                            <label className="ap-label">変更後の残高</label>
+                          <div className="apt-row">
+                            <label className="apt-label">変更後の残高</label>
                             <div>
                               <input
-                                className="ap-input"
+                                className="apt-input"
                                 inputMode="numeric"
                                 value={String(newBalance)}
                                 onChange={(e) =>
@@ -269,13 +269,13 @@ export default function AdminPoints() {
                                 }
                                 placeholder="例：200"
                               />
-                              <div className="ap-hint">
+                              <div className="apt-hint">
                                 ※ 数字を増やすと付与 / 減らすと減算（変更後の残高に合わせます）
                               </div>
                             </div>
                           </div>
 
-                          <button className="ap-btn" disabled={busy} onClick={applyNewBalance}>
+                          <button className="apt-btn" disabled={busy} onClick={applyNewBalance}>
                             反映
                           </button>
                         </div>

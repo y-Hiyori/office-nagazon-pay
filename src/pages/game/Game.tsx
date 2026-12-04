@@ -1986,7 +1986,7 @@ export default function Game() {
                           ) : (
                             <>
                               <input
-                                className="input"
+                                className="input gameNameInput"
                                 value={guestName}
                                 onChange={(e) => {
                                   setGuestName(e.target.value);

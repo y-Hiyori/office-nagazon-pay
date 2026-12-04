@@ -357,36 +357,33 @@ const handleSendResetMail = async () => {
                 )}
               </section>
 
-              {/* ✅ 追加：再設定メール送信 */}
+              {/* ✅ この会員への操作（1つのカードにまとめる） */}
               <section className="admin-user-detail-card">
-                <button
-                  className="admin-user-detail-secondary"
-                  onClick={handleSendResetMail}
-                  type="button"
-                  disabled={sending}
-                >
-                  {sending ? <><span className="btn-spinner" />送信中...</> : "パスワード再設定メールを送る"}
-                </button>
-              </section>
-
-              <section className="admin-user-detail-card">
-                <button
-                  className="admin-user-detail-secondary"
-                  onClick={() => navigate(`/admin-user-notice?to=${id}`)}
-                  type="button"
-                >
-                  このユーザーにお知らせを送る
-                </button>
-              </section>
-
-              <section className="admin-user-detail-card">
-                <button
-                  className="admin-user-detail-secondary"
-                  onClick={() => navigate(`/admin-user-orders/${id}`)}
-                  type="button"
-                >
-                  このユーザーの購入履歴を見る
-                </button>
+                <h3 className="admin-user-actions-title">この会員への操作</h3>
+                <div className="admin-user-actions">
+                  <button
+                    className="admin-user-detail-secondary"
+                    onClick={() => navigate(`/admin-user-orders/${id}`)}
+                    type="button"
+                  >
+                    🧾 購入履歴を見る
+                  </button>
+                  <button
+                    className="admin-user-detail-secondary"
+                    onClick={() => navigate(`/admin-user-notice?to=${id}`)}
+                    type="button"
+                  >
+                    ✉️ お知らせを送る
+                  </button>
+                  <button
+                    className="admin-user-detail-secondary"
+                    onClick={handleSendResetMail}
+                    type="button"
+                    disabled={sending}
+                  >
+                    {sending ? <><span className="btn-spinner" />送信中...</> : "🔑 パスワード再設定メールを送る"}
+                  </button>
+                </div>
               </section>
 
               <button
