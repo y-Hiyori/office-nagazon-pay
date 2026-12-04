@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useNavigate } from "react-router-dom";
 import "./AccountMenu.css";
+import InstallApp from "../components/InstallApp";
 
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
@@ -290,6 +291,8 @@ function AccountMenu() {
             <button className="acc-btn" onClick={() => navigate("/inbox")}>
               お知らせ
             </button>
+
+            <InstallApp variant="menu" />
 
             <button className="acc-btn" onClick={() => navigate("/account-edit")}>
               アカウント編集・Google 連携

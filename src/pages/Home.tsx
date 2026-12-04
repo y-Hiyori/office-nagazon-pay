@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import SiteHeader from "../components/SiteHeader";
+import InstallApp from "../components/InstallApp";
 import SiteFooter from "../components/SiteFooter";
 import "./Home.css";
 
@@ -209,6 +210,9 @@ export default function Home() {
             ))}
           </div>
         </section>
+
+        {/* ホーム画面に追加（アプリとして使う）の案内 */}
+        <InstallApp variant="banner" />
 
         {/* ✅ ① ヒーロー直下：クイック4ボタン */}
         <section className="home-quick">
