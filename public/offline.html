@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>オフラインです｜OFFICE NAGAZON</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      box-sizing: border-box;
+      background: #fafafa;
+      color: #1d1d1f;
+      font-family: "游ゴシック体", "Yu Gothic", YuGothic, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      text-align: center;
+    }
+    .card { max-width: 360px; }
+    img { width: 96px; height: 96px; }
+    h1 { margin: 16px 0 8px; font-size: 20px; }
+    p { margin: 0 0 20px; font-size: 14px; line-height: 1.7; color: #6e6e73; }
+    button {
+      min-height: 48px;
+      padding: 0 28px;
+      border: none;
+      border-radius: 999px;
+      background: #8b1e3f;
+      color: #fff;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/icons/icon-192.png" alt="" />
+    <h1>インターネットにつながっていません</h1>
+    <p>電波の良いところで、もう一度お試しください。</p>
+    <button type="button" onclick="location.reload()">再読み込み</button>
+  </div>
+</body>
+</html>
