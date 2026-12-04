@@ -526,3 +526,20 @@
   border-top: 1px solid var(--a-border);
   letter-spacing: 0.02em;
 }
+
+/* ===== ポイントコード入力への導線 ===== */
+.account-points-code {
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--a-radius-btn);
+  border: 1px dashed rgba(139, 30, 63, 0.35);
+  background: var(--a-accent-soft);
+  color: var(--a-accent);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.account-points-code:hover { background: #f1dde3; }

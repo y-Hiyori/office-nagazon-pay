@@ -261,3 +261,6 @@
   .ac-head-actions { width: 100%; }
   .ac-head-actions .btn { flex: 1 1 auto; }
 }
+
+/* ✅ アンケート回答で自動発行されたクーポン */
+.ac-tag.is-survey { background: #eff6ff; color: #1d4ed8; border-color: rgba(29, 78, 216, 0.2); }

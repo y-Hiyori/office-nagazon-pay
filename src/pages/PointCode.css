@@ -1,0 +1,119 @@
+/* src/pages/PointCode.css — ポイントコード入力（アカウント画面と同じトーン） */
+
+.pcode-wrap {
+  --pc-surface: var(--plist-surface, #ffffff);
+  --pc-border: var(--plist-border, rgba(15, 23, 42, 0.08));
+  --pc-text: var(--plist-text, #1d1d1f);
+  --pc-sub: var(--plist-text-sub, #6e6e73);
+  --pc-accent: var(--plist-accent, #8b1e3f);
+  --pc-accent-soft: var(--plist-accent-soft, #f7ecef);
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--plist-bg, #fafafa);
+  color: var(--pc-text);
+  font-family:
+    "游ゴシック体", "Yu Gothic", YuGothic, "ヒラギノ角ゴ ProN",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0.02em;
+}
+
+.pcode-main { flex: 1; }
+
+.pcode-card {
+  width: min(480px, 100% - 32px);
+  margin: 32px auto 48px;
+  padding: 24px 20px;
+  box-sizing: border-box;
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 16px;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 28px rgba(15, 23, 42, 0.08);
+}
+
+.pcode-title { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.04em; }
+.pcode-sub { margin: 8px 0 20px; font-size: 13px; line-height: 1.7; color: var(--pc-sub); }
+
+.pcode-label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 800; color: var(--pc-sub); }
+
+.pcode-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 14px;
+  border: 1px solid var(--pc-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--pc-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  outline: none;
+}
+.pcode-input::placeholder { color: #c7c7cc; font-weight: 600; }
+.pcode-input:focus { border-color: rgba(139, 30, 63, 0.45); box-shadow: 0 0 0 4px rgba(139, 30, 63, 0.08); }
+.pcode-input.is-error { border-color: rgba(220, 38, 38, 0.5); background: #fef2f2; }
+
+.pcode-error { margin: 8px 0 0; font-size: 12.5px; font-weight: 800; color: #b91c1c; }
+
+.pcode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: none;
+  border-radius: 12px;
+  background: var(--pc-accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.pcode-btn:disabled { opacity: 0.6; cursor: default; }
+.pcode-btn.is-ghost { background: var(--pc-accent-soft); color: var(--pc-accent); }
+
+.pcode-notes {
+  margin: 20px 0 0;
+  padding: 12px 14px 12px 28px;
+  border-radius: 12px;
+  background: #f5f5f7;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--pc-sub);
+}
+
+.pcode-back {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pc-accent);
+  text-decoration: none;
+}
+
+.pcode-done { text-align: center; }
+.pcode-done-icon {
+  width: 56px;
+  height: 56px;
+  margin: 4px auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #fff;
+  font-size: 28px;
+  font-weight: 900;
+}
+.pcode-done .pcode-sub b { color: var(--pc-text); font-size: 16px; }
+.pcode-actions { display: grid; gap: 8px; }
+.pcode-actions .pcode-btn { margin-top: 0; }
