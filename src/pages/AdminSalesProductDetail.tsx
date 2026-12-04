@@ -66,14 +66,15 @@ type OrderViewRow = {
 type LocationState = {
   startIso?: string;
   endIso?: string;
+  rangeLabel?: string;
 };
 
-const toNumber = (v: any) => {
+const toNumber = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
 
-const formatPrice = (v: any) => (Number(v) || 0).toLocaleString("ja-JP");
+const formatPrice = (v: unknown) => (Number(v) || 0).toLocaleString("ja-JP");
 
 const formatDateJST = (iso: string) =>
   new Date(iso).toLocaleString("ja-JP", {
@@ -222,7 +223,7 @@ export default function AdminSalesProductDetail() {
             setLoading(false);
             return;
           }
-          profileMap = new Map((profiles || []).map((p: any) => [p.id, p] as const));
+          profileMap = new Map(((profiles || []) as ProfileRow[]).map((p) => [p.id, p] as const));
         }
 
         // 4) 注文IDごとに集計（同一注文に同商品が複数行あっても合算）
@@ -251,8 +252,8 @@ export default function AdminSalesProductDetail() {
           const userId = String(o.user_id || "");
           const prof = profileMap.get(userId);
 
-          const orderSubtotal = toNumber((o as any).subtotal);
-          const orderTotal = toNumber((o as any).total);
+          const orderSubtotal = toNumber(o.subtotal);
+          const orderTotal = toNumber(o.total);
 
           const { after, share, orderDiscountTotal } = calcDiscountedLineSubtotal({
             lineSubtotalRaw: agg.sub,
@@ -278,8 +279,8 @@ export default function AdminSalesProductDetail() {
             orderTotal: Math.round(orderTotal),
             orderDiscountTotal,
 
-            couponCode: String((o as any).coupon_code || "").trim(),
-            pointsUsed: Math.floor(toNumber((o as any).points_used)),
+            couponCode: String(o.coupon_code || "").trim(),
+            pointsUsed: Math.floor(toNumber(o.points_used)),
           });
         }
 
@@ -309,142 +310,163 @@ export default function AdminSalesProductDetail() {
     });
   }, [rows, query]);
 
+  const totals = useMemo(() => {
+    let qty = 0;
+    let raw = 0;
+    let after = 0;
+    let discounted = 0;
+    for (const r of rows) {
+      qty += r.qty;
+      raw += r.lineSubtotalRaw;
+      after += r.lineSubtotalAfterDiscount;
+      if (r.orderDiscountTotal > 0) discounted++;
+    }
+    return { qty, raw, after, discounted };
+  }, [rows]);
+
   if (!productName) return <p style={{ padding: 20 }}>商品名が不明です。</p>;
+
+  const openOrder = (orderId: string) => navigate(`/admin-order-detail/${orderId}`);
 
   return (
     <>
       <AdminHeader />
 
-      <div className="admin-sales-product-page" style={{ paddingTop: 80 }}>
-        <div className="admin-sales-product-card">
-          <button
-            type="button"
-            className="admin-sales-product-back"
-            onClick={() => navigate(-1)}
-            aria-label="戻る"
-          >
-            ← 戻る
-          </button>
+      <div className="sales-prod">
+        <button type="button" className="sp-back" onClick={() => navigate(-1)} aria-label="売上状況に戻る">
+          ‹ 売上状況に戻る
+        </button>
 
-          <h2 className="admin-sales-product-title">
-            「{productName}」
-            <br />
-            注文一覧
-          </h2>
-
-          {state.startIso && state.endIso && (
-            <p className="admin-sales-product-range">
-              期間：
+        <header className="sp-head">
+          <p className="sp-kicker">商品別の注文一覧</p>
+          <h2 className="sp-title">{productName}</h2>
+          {state.startIso && state.endIso ? (
+            <p className="sp-range">
+              {state.rangeLabel && <b>{state.rangeLabel}</b>}
               <span>
                 {formatDateJST(state.startIso)} ～ {formatRangeEndJST(state.endIso)}
               </span>
             </p>
-          )}
-
-          {/* ✅ 検索 */}
-          <div className="admin-sales-product-search">
-            <input
-              className="admin-sales-product-search-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="注文ID / user_id / 名前 / メールで検索"
-              inputMode="search"
-              autoComplete="off"
-            />
-            {query.trim() && (
-              <button
-                type="button"
-                className="admin-sales-product-search-clear"
-                onClick={() => setQuery("")}
-                aria-label="検索をクリア"
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          {!loading && (
-            <p className="admin-sales-product-count">
-              {query.trim() ? `検索結果：${filtered.length}件` : `全${rows.length}件`}
-            </p>
-          )}
-
-          {loading ? (
-            <Loading />
-          ) : error ? (
-            <p className="admin-sales-product-error">{error}</p>
-          ) : filtered.length === 0 ? (
-            <p className="admin-sales-product-empty">
-              {query.trim()
-                ? "該当する注文がありません"
-                : "この期間にこの商品が含まれる注文はありません"}
-            </p>
           ) : (
-            <div className="admin-sales-product-list">
-              {filtered.map((r) => (
-                <div
-                  key={r.orderId}
-                  className="admin-sales-product-item"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => navigate(`/admin-order-detail/${r.orderId}`)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      navigate(`/admin-order-detail/${r.orderId}`);
-                    }
-                  }}
-                >
-                  {/* ✅ ヘッダー：注文ID / 日時 */}
-                  <div className="aspi-head">
-                    <div className="aspi-oid">
-                      <span className="aspi-label">注文ID</span>
-                      <span className="aspi-oid-value">{r.orderId}</span>
-                    </div>
-                    <div className="aspi-date">{r.createdAt ? formatDateJST(r.createdAt) : "-"}</div>
-                  </div>
+            <p className="sp-range">
+              <b>全期間</b>
+            </p>
+          )}
+        </header>
 
-                  {/* ✅ バッジ：クーポン / ポイント / 割引あり */}
-                  <div className="aspi-badges">
-                    {r.couponCode && <span className="aspi-badge">クーポン</span>}
-                    {r.pointsUsed > 0 && <span className="aspi-badge">ポイント</span>}
-                    {r.orderDiscountTotal > 0 && <span className="aspi-badge aspi-badge-strong">割引あり</span>}
-                  </div>
-
-                  {/* ✅ 購入者 */}
-                  <div className="aspi-user">
-                    <div className="aspi-user-name">{r.userName}</div>
-                    <div className="aspi-user-sub">
-                      <span className="aspi-user-id">user_id: {r.userId || "-"}</span>
-                    </div>
-                    <div className="aspi-user-email">{r.userEmail || "(未設定)"}</div>
-                  </div>
-
-                  {/* ✅ 金額：見たい所だけ太く */}
-                  <div className="aspi-metrics">
-                    <div className="aspi-metric">
-                      <div className="aspi-metric-label">数量</div>
-                      <div className="aspi-metric-value">{r.qty.toLocaleString()} 個</div>
-                    </div>
-
-                    <div className="aspi-metric aspi-metric-main">
-  <div className="aspi-metric-label">この商品小計</div>
-  <div className="aspi-metric-value">
-    {formatPrice(r.lineSubtotalRaw)} 円
-  </div>
-</div>
-
-                    <div className="aspi-metric">
-                      <div className="aspi-metric-label">注文合計</div>
-                      <div className="aspi-metric-value">{formatPrice(r.orderTotal)} 円</div>
-                    </div>
-                  </div>
-
-                  <div className="admin-sales-product-open">注文詳細を見る ＞</div>
-                </div>
-              ))}
+        {!loading && !error && rows.length > 0 && (
+          <section className="sp-kpis">
+            <div className="sp-kpi">
+              <div className="sp-kpi-label">注文数</div>
+              <div className="sp-kpi-value">
+                {rows.length.toLocaleString("ja-JP")}
+                <small>件</small>
+              </div>
             </div>
+            <div className="sp-kpi">
+              <div className="sp-kpi-label">販売個数</div>
+              <div className="sp-kpi-value">
+                {totals.qty.toLocaleString("ja-JP")}
+                <small>個</small>
+              </div>
+            </div>
+            <div className="sp-kpi is-main">
+              <div className="sp-kpi-label">売上（割引後）</div>
+              <div className="sp-kpi-value">
+                {formatPrice(totals.after)}
+                <small>円</small>
+              </div>
+            </div>
+            <div className="sp-kpi">
+              <div className="sp-kpi-label">割引前</div>
+              <div className="sp-kpi-value">
+                {formatPrice(totals.raw)}
+                <small>円</small>
+              </div>
+              <div className="sp-kpi-sub">割引あり {totals.discounted}件</div>
+            </div>
+          </section>
+        )}
+
+        {/* ✅ 検索 */}
+        <div className="sp-search">
+          <span className="sp-search-box">
+          <input
+            className="sp-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="注文ID・名前・メールで検索"
+            inputMode="search"
+            autoComplete="off"
+            aria-label="注文を検索"
+          />
+          {query.trim() && (
+            <button type="button" className="sp-search-clear" onClick={() => setQuery("")} aria-label="検索をクリア">
+              ×
+            </button>
+          )}
+          </span>
+          {!loading && (
+            <span className="sp-count">
+              {query.trim() ? `${filtered.length}件ヒット` : `全${rows.length}件・新しい順`}
+            </span>
           )}
         </div>
+
+        {loading ? (
+          <Loading />
+        ) : error ? (
+          <p className="sp-state is-error">{error}</p>
+        ) : filtered.length === 0 ? (
+          <p className="sp-state">
+            {query.trim() ? "該当する注文がありません" : "この期間にこの商品が含まれる注文はありません"}
+          </p>
+        ) : (
+          <div className="sp-list">
+            {filtered.map((r) => (
+              <div
+                key={r.orderId}
+                className="sp-item"
+                role="button"
+                tabIndex={0}
+                onClick={() => openOrder(r.orderId)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") openOrder(r.orderId);
+                }}
+              >
+                <div className="sp-item-main">
+                  <div className="sp-item-date">{r.createdAt ? formatDateJST(r.createdAt) : "-"}</div>
+                  <div className="sp-item-user">
+                    <span className="sp-item-name">{r.userName}</span>
+                    {!r.userId && <span className="sp-badge is-guest">ゲスト</span>}
+                    {r.couponCode && <span className="sp-badge is-coupon">クーポン</span>}
+                    {r.pointsUsed > 0 && <span className="sp-badge is-points">ポイント</span>}
+                  </div>
+                  <div className="sp-item-email">{r.userEmail || "メール未設定"}</div>
+                  <div className="sp-item-id">注文ID {r.orderId}</div>
+                </div>
+
+                <div className="sp-item-nums">
+                  <div className="sp-item-qty">
+                    {r.qty.toLocaleString("ja-JP")}
+                    <small>個</small>
+                  </div>
+                  <div className="sp-item-sub">
+                    {formatPrice(r.lineSubtotalAfterDiscount)}
+                    <small>円</small>
+                  </div>
+                  {r.lineDiscountShare > 0 && (
+                    <div className="sp-item-note">割引前 {formatPrice(r.lineSubtotalRaw)}円</div>
+                  )}
+                  <div className="sp-item-note">注文合計 {formatPrice(r.orderTotal)}円</div>
+                </div>
+                <span className="sp-item-go" aria-hidden="true">
+                  ›
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
