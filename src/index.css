@@ -116,7 +116,18 @@ body.is-admin-page input[type="checkbox"],
 body.is-admin-page input[type="radio"] {
   width: 18px;
   height: 18px;
-  accent-color: #4338ca;
+  accent-color: #8b1e3f;
+}
+/* v52：キーボード操作時のフォーカス枠を管理画面の色（ワイン）でそろえる */
+body.is-admin-page :is(button, a, input, select, textarea, summary, [role="button"]):focus-visible {
+  outline: 3px solid rgba(139, 30, 63, 0.35);
+  outline-offset: 2px;
+}
+/* v52：スマホでは入力欄を16px以上に（各ページで小さくしていても、タップ時の自動拡大を防ぐ） */
+@media (max-width: 640px) {
+  body.is-admin-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    font-size: 16px;
+  }
 }
 body.is-admin-page input,
 body.is-admin-page select,

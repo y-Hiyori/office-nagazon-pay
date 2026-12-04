@@ -127,7 +127,6 @@ type ReduceState = {
 type ProductEdit = {
   name: string;
   price: string;
-  originalPrice: string;
   memberPrice: string;
   earnPoints: string;
   cost: string;
@@ -145,7 +144,6 @@ type AddForm = {
   productId: string;
   name: string;
   price: string;
-  originalPrice: string;
   stock: string;
   memberPrice: string;
   earnPoints: string;
@@ -166,7 +164,6 @@ const emptyAddForm: AddForm = {
   productId: "",
   name: "",
   price: "",
-  originalPrice: "",
   stock: "",
   memberPrice: "",
   earnPoints: "",
@@ -284,6 +281,22 @@ function AdminPage() {
 
   const [viewMode, setViewMode] = useState<ViewMode>("all");
   const [q, setQ] = useState("");
+  // ✅ 一覧の表示形式（カード／リスト）。端末ごとに覚えておく
+  const [layout, setLayout] = useState<"card" | "list">(() => {
+    try {
+      return window.localStorage.getItem("admin-page-layout") === "list" ? "list" : "card";
+    } catch {
+      return "card";
+    }
+  });
+  const changeLayout = (v: "card" | "list") => {
+    setLayout(v);
+    try {
+      window.localStorage.setItem("admin-page-layout", v);
+    } catch {
+      /* 保存できなくても表示は切り替える */
+    }
+  };
 
   // 選択中の商品（操作パネル）
   const [openId, setOpenId] = useState<number | null>(null);
@@ -1079,7 +1092,6 @@ function AdminPage() {
     setEditDraft({
       name: p.name ?? "",
       price: p.price == null ? "" : String(toInt(p.price)),
-      originalPrice: p.original_price == null ? "" : String(toInt(p.original_price)),
       memberPrice: p.member_price == null ? "" : String(toInt(p.member_price)),
       earnPoints: p.earn_points == null ? "" : String(toInt(p.earn_points)),
       cost: p.cost == null ? "" : String(toInt(p.cost)),
@@ -1125,19 +1137,6 @@ function AdminPage() {
       return;
     }
 
-    let originalPriceNum: number | null = null;
-    if (editDraft.originalPrice.trim() !== "") {
-      originalPriceNum = Number(editDraft.originalPrice);
-      if (!Number.isFinite(originalPriceNum) || originalPriceNum < 0) {
-        setEditErr("通常価格は0円以上で入力してください");
-        return;
-      }
-      if (originalPriceNum <= priceNum) {
-        setEditErr("通常価格は販売価格より大きい金額を入力してください");
-        return;
-      }
-    }
-
     const leadMinNum = editDraft.leadMin.trim() === "" ? null : toInt(editDraft.leadMin);
     const leadMaxNum = editDraft.leadMax.trim() === "" ? null : toInt(editDraft.leadMax);
     if (editDraft.isShipping) {
@@ -1179,7 +1178,8 @@ function AdminPage() {
     const payload: Record<string, any> = {
       name,
       price: priceNum,
-      original_price: originalPriceNum,
+      // 旧「通常価格」欄は廃止。保存時に空にして、SALE表示をセール設定だけに統一する
+      original_price: null,
       member_price: editDraft.memberPrice.trim() === "" ? null : Math.max(0, toInt(editDraft.memberPrice)),
       earn_points: Math.max(0, toInt(editDraft.earnPoints || 0)),
       cost: editDraft.cost.trim() === "" ? null : Math.max(0, toInt(editDraft.cost)),
@@ -1259,7 +1259,6 @@ function AdminPage() {
     const priceNum = Number(f.price);
     const stockNum = Number(f.stock || 0);
     const costNum = Math.floor(Number(f.cost || 0));
-    const originalPriceNum = f.originalPrice.trim() === "" ? null : Number(f.originalPrice);
 
     if (!f.productId || !f.name || !f.price) {
       setAddErr("商品ID・商品名・価格を入力してください");
@@ -1271,13 +1270,6 @@ function AdminPage() {
     }
     if (!Number.isFinite(priceNum) || !Number.isFinite(stockNum) || stockNum < 0) {
       setAddErr("価格・在庫は数値で入力してください");
-      return;
-    }
-    if (
-      originalPriceNum != null &&
-      (!Number.isFinite(originalPriceNum) || originalPriceNum <= priceNum)
-    ) {
-      setAddErr("通常価格は販売価格より大きい金額を入力してください");
       return;
     }
     if (stockNum > 0) {
@@ -1326,7 +1318,6 @@ function AdminPage() {
       shipping_lead_max: f.isShipping ? Math.floor(Number(f.shippingLeadMax)) : null,
       shipping_lead_unit: f.isShipping ? f.shippingLeadUnit : "business_days",
     };
-    if (originalPriceNum != null) payload.original_price = originalPriceNum;
 
     setBusy(true);
     try {
@@ -1408,13 +1399,36 @@ function AdminPage() {
         {msg && <div className="ap-msg">{msg}</div>}
 
         <div className="ap-toolbar">
-          <input
-            className="ap-search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="🔍 商品名・商品IDで検索"
-            inputMode="search"
-          />
+          <div className="apl-toolbar">
+            <input
+              className="ap-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="🔍 商品名・商品IDで検索"
+              inputMode="search"
+              aria-label="商品を検索"
+            />
+            <div className="apl-layout" role="group" aria-label="表示の形">
+              <button
+                type="button"
+                className={layout === "card" ? "is-active" : ""}
+                aria-pressed={layout === "card"}
+                aria-label="カードで表示"
+                onClick={() => changeLayout("card")}
+              >
+                ▦<span className="apl-layout-text"> カード</span>
+              </button>
+              <button
+                type="button"
+                className={layout === "list" ? "is-active" : ""}
+                aria-pressed={layout === "list"}
+                aria-label="リストで表示"
+                onClick={() => changeLayout("list")}
+              >
+                ☰<span className="apl-layout-text"> リスト</span>
+              </button>
+            </div>
+          </div>
 
           <div className="ap-chips">
             {filters.map((f) => (
@@ -1433,10 +1447,77 @@ function AdminPage() {
           </div>
         </div>
 
+        {!loading && (
+          <p className="apl-count">
+            {shown.length}件{q.trim() ? `（「${q.trim()}」で検索中）` : ""}・商品をタップすると在庫・セール・編集ができます
+          </p>
+        )}
+
         {loading ? (
           <Loading />
         ) : shown.length === 0 ? (
           <p className="ap-empty">該当する商品がありません</p>
+        ) : layout === "list" ? (
+          <div className="apl-list" role="list">
+            <div className="apl-head" aria-hidden="true">
+              <span>商品</span>
+              <span>価格</span>
+              <span>在庫</span>
+              <span>期限</span>
+              <span>原価</span>
+            </div>
+            {shown.map(({ p, info }) => {
+              const imgSrc = findProductImage(p.id);
+              const expLabel = info.noExpiryOnly
+                ? "期限なし"
+                : expiryStatusLabel(info.status, info.days);
+              return (
+                <button
+                  key={p.id}
+                  role="listitem"
+                  type="button"
+                  className={`apl-row ${info.stockNum <= 0 ? "is-soldout" : ""} ${
+                    p.is_visible === false ? "is-hidden" : ""
+                  }`}
+                  onClick={() => {
+                    setMsg("");
+                    setSaleOpen(false);
+                    setOpenId(p.id);
+                  }}
+                >
+                  <span className="apl-row-main">
+                    <span className="apl-row-thumb">
+                      {imgSrc ? <img src={imgSrc} alt="" /> : <span>No img</span>}
+                    </span>
+                    <span className="apl-row-name">
+                      <b>{p.name || "(名前なし)"}</b>
+                      <span className="apl-row-tags">
+                        <span className="apl-row-id">ID {p.id}</span>
+                        {p.is_visible === false && <span className="ap-mini-tag">非表示</span>}
+                        {info.saleLive && <span className="apl-row-tag is-sale">セール中</span>}
+                        {(info.missingCost || info.missingExpiry) && (
+                          <span className="apl-row-tag is-warn">原価・期限 未入力</span>
+                        )}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="apl-row-price">
+                    ¥{yen(p.price)}
+                    {info.saleLive && info.salePrice != null && (
+                      <small>セール ¥{yen(info.salePrice)}</small>
+                    )}
+                  </span>
+                  <span className={`apl-row-stock ${info.stockNum <= 0 ? "is-zero" : info.stockNum <= 3 ? "is-low" : ""}`}>
+                    {info.stockNum <= 0 ? "在庫切れ" : `${info.stockNum}個`}
+                  </span>
+                  <span className="apl-row-exp">
+                    <span className={`ap-exp ${statusClass(info.status)}`}>{expLabel}</span>
+                  </span>
+                  <span className="apl-row-cost">¥{yen(info.avgCost)}</span>
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="ap-grid">
             {shown.map(({ p, info }) => {
@@ -1583,19 +1664,7 @@ function AdminPage() {
                       </label>
 
                       <label>
-                        <span>通常価格（円・SALE表示する時だけ）</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          placeholder="例: 200"
-                          value={editDraft.originalPrice}
-                          onChange={(e) => patchEdit({ originalPrice: e.target.value })}
-                        />
-                      </label>
-
-                      <label>
-                        <span>会員価格（円・空欄=通常価格）</span>
+                        <span>会員価格（円・空欄=販売価格）</span>
                         <input
                           type="number"
                           inputMode="numeric"
@@ -2507,16 +2576,6 @@ function AdminPage() {
                 />
               </label>
               <label>
-                <span>通常価格（SALE表示する時だけ）</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="例: 200"
-                  value={addForm.originalPrice}
-                  onChange={(e) => setAddForm((f) => ({ ...f, originalPrice: e.target.value }))}
-                />
-              </label>
-              <label>
                 <span>在庫数</span>
                 <input
                   type="number"
@@ -2583,7 +2642,7 @@ function AdminPage() {
                 />
               </label>
               <label>
-                <span>会員価格（空欄なら通常価格）</span>
+                <span>会員価格（空欄なら販売価格）</span>
                 <input
                   type="number"
                   inputMode="numeric"

@@ -196,12 +196,8 @@ function ProductDetail() {
   const priceNum = lotSalePrice != null ? lotSalePrice : basePriceNum;
   const memberPriceNum = isMember ? memberPriceOf(product) : null;
   const earnPoints = Math.max(0, Math.floor(Number((product as any)?.earn_points ?? 0)));
-  const originalPriceNum =
-    Number((product as any)?.original_price ?? (product as any)?.originalPrice ?? 0) || 0;
-  const isSale = originalPriceNum > priceNum;
-  const discountYen = isSale ? originalPriceNum - priceNum : 0;
-  const discountRate = isSale ? Math.round((discountYen / originalPriceNum) * 100) : 0;
-  const saleComparePrice = Math.max(originalPriceNum, baseUnitPrice);
+  // ✅ セール表示は「セール設定」だけで決める（商品の通常価格欄は廃止）
+  const saleComparePrice = baseUnitPrice;
   const saleOffYen = Math.max(0, saleComparePrice - saleUnitPrice);
   const saleOffRate =
     saleComparePrice > 0 && saleOffYen > 0
@@ -346,11 +342,6 @@ function ProductDetail() {
     <>
       <div className="pdetail-titleRow">
         <div className="pdetail-titleMeta">
-          {isSale ? (
-            <span className="pdetail-chip sale">
-              通常価格 ¥{formatYen(originalPriceNum)}
-            </span>
-          ) : null}
           {titleBadge && (
             <span className={`pdetail-inlineBadge ${titleBadge.kind}`}>
               {titleBadge.text}
@@ -474,23 +465,7 @@ function ProductDetail() {
           </div>
         </div>
       ) : (
-        <>
-          {isSale ? (
-            <div className="pdetail-pricePanel">
-              <div className="pdetail-priceMainRow">
-                <div className="pdetail-price">¥{formatYen(priceNum)}</div>
-                <div className="pdetail-discountValue">
-                  ¥{formatYen(discountYen)} OFF ({discountRate}%)
-                </div>
-              </div>
-              <div className="pdetail-priceCompare">
-                ¥{formatYen(originalPriceNum)} → ¥{formatYen(priceNum)}
-              </div>
-            </div>
-          ) : (
-            <div className="pdetail-price">¥{formatYen(priceNum)}</div>
-          )}
-        </>
+        <div className="pdetail-price">¥{formatYen(priceNum)}</div>
       )}
 
       {earnPoints > 0 ? (
@@ -588,7 +563,7 @@ function ProductDetail() {
             <div className={`pdetail-mediaCard ${isSoldOut ? "is-soldout" : ""}`}>
               {/* 画像上の左上バッジ（SALEだけ。SOLDは中央大表示に変えたので不要） */}
               <div className="pdetail-badges">
-                {isSale ? <span className="pdetail-badge sale">SALE</span> : null}
+                {lotSalePrice != null && !isSoldOut ? <span className="pdetail-badge sale">SALE</span> : null}
               </div>
 
               {product.imageData ? (
