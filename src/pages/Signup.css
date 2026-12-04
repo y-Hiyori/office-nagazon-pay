@@ -158,3 +158,12 @@
     padding: 36px 20px 24px;
   }
 }
+
+/* Google で登録の補足 */
+.signup-google-note{
+  margin: 8px 4px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #64748b;
+  text-align: center;
+}

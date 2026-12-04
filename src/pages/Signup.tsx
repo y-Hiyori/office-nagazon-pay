@@ -6,6 +6,8 @@ import "./Signup.css";
 
 // ✅ 追加：アプリ内ダイアログ
 import { appDialog } from "../lib/appDialog";
+import GoogleButton, { OrDivider } from "../components/GoogleButton";
+import { signInWithGoogle } from "../lib/googleAuth";
 
 function Signup() {
   const navigate = useNavigate();
@@ -15,6 +17,18 @@ function Signup() {
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false); // ★ 連打防止フラグ
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  const handleGoogle = async () => {
+    if (googleBusy || submitting) return;
+    setError("");
+    setGoogleBusy(true);
+    const err = await signInWithGoogle();
+    if (err) {
+      setError(err);
+      setGoogleBusy(false);
+    }
+  };
 
   const handleSignup = async () => {
     // すでに送信中なら何もしない
@@ -102,6 +116,11 @@ function Signup() {
       </button>
 
       <h1 className="signup-title">アカウント作成</h1>
+
+      <GoogleButton onClick={handleGoogle} busy={googleBusy} disabled={submitting} label="Google で登録" />
+      <p className="signup-google-note">名前とメールアドレスは Google アカウントのものを使います（あとから変更できます）。</p>
+
+      <OrDivider />
 
       <input
         type="text"

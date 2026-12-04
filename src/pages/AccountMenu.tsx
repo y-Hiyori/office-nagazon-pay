@@ -292,7 +292,7 @@ function AccountMenu() {
             </button>
 
             <button className="acc-btn" onClick={() => navigate("/account-edit")}>
-              アカウント編集
+              アカウント編集・Google 連携
             </button>
 
             {profile.is_admin && (
