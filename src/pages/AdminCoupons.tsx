@@ -23,9 +23,10 @@ type CouponRow = {
   audience: string | null;
   per_user_limit: number | null;
   target_scope: string | null;
+  source: string | null;
 };
 
-type FilterKey = "all" | "running" | "stopped";
+type FilterKey = "all" | "running" | "stopped" | "manual" | "survey";
 
 const AUDIENCE_LABEL: Record<string, string> = {
   all: "全員",
@@ -61,7 +62,7 @@ export default function AdminCoupons() {
     const { data, error } = await supabase
       .from("coupons")
       .select(
-        "code,discount_type,discount_value,max_discount_yen,min_subtotal,usage_limit,used_count,is_active,starts_at,ends_at,created_at,audience,per_user_limit,target_scope"
+        "code,discount_type,discount_value,max_discount_yen,min_subtotal,usage_limit,used_count,is_active,starts_at,ends_at,created_at,audience,per_user_limit,target_scope,source"
       )
       .order("created_at", { ascending: false });
 
@@ -106,6 +107,8 @@ export default function AdminCoupons() {
       const st = statusOf(r);
       if (filter === "running" && st.cls !== "running") return false;
       if (filter === "stopped" && st.cls === "running") return false;
+      if (filter === "manual" && (r.source ?? "manual") === "survey") return false;
+      if (filter === "survey" && r.source !== "survey") return false;
       if (!s) return true;
       return r.code?.toUpperCase().includes(s);
     });
@@ -119,7 +122,8 @@ export default function AdminCoupons() {
       if (statusOf(r).cls === "running") running++;
       used += Number(r.used_count ?? 0);
     }
-    return { total: rows.length, running, used };
+    const survey = rows.filter((r) => r.source === "survey").length;
+    return { total: rows.length, running, used, survey };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
@@ -166,6 +170,8 @@ export default function AdminCoupons() {
     { key: "all", label: "すべて", count: stats.total },
     { key: "running", label: "使用中", count: stats.running },
     { key: "stopped", label: "停止・終了", count: stats.total - stats.running },
+    { key: "manual", label: "手動作成", count: stats.total - stats.survey },
+    { key: "survey", label: "アンケート発行", count: stats.survey },
   ];
 
   return (
@@ -246,6 +252,7 @@ export default function AdminCoupons() {
                     <div className="ac-card-top">
                       <span className="ac-code">{r.code}</span>
                       <span className={`ac-pill ${st.cls}`}>{st.label}</span>
+                      {r.source === "survey" && <span className="ac-tag is-survey">📝 アンケート発行</span>}
                       <span className="ac-tag">{AUDIENCE_LABEL[r.audience ?? "all"] ?? "全員"}</span>
                       <span className="ac-tag is-soft">
                         {(r.target_scope ?? "all") === "products"

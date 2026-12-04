@@ -32,6 +32,7 @@ import CouponRedeem from "./pages/game/CouponRedeem";
 // ===== アカウント =====
 import AccountMenu from "./pages/AccountMenu";
 import AccountEdit from "./pages/AccountEdit";
+import PointCode from "./pages/PointCode";
 import OrdersList from "./pages/OrdersList";
 import OrderDetail from "./pages/OrderDetail";
 
@@ -64,6 +65,9 @@ import AdminUserNotice from "./pages/AdminUserNotice";
 import AdminPoints from "./pages/AdminPoints";
 import AdminCorrections from "./pages/AdminCorrections";
 import AdminGuard from "./pages/AdminGuard";
+import AdminSurveys from "./pages/AdminSurveys";
+import AdminSurveyEdit from "./pages/AdminSurveyEdit";
+import AdminSurveyResults from "./pages/AdminSurveyResults";
 // ✅ 追加：仕入れ原価の登録
 
 // 追加 import
@@ -98,6 +102,7 @@ const router = createBrowserRouter([
       { path: "how-to", element: <HowTo /> },
       { path: "contact", element: <Contact /> },
       { path: "survey", element: <Survey /> },
+      { path: "survey/:slug", element: <Survey /> },
       { path: "tokushoho", element: <Tokushoho /> },
       { path: "privacy", element: <PrivacyPolicy /> },
       { path: "terms", element: <Terms /> },
@@ -148,6 +153,14 @@ const router = createBrowserRouter([
         element: (
           <UserRoute>
             <AccountMenu />
+          </UserRoute>
+        ),
+      },
+      {
+        path: "account/point-code",
+        element: (
+          <UserRoute>
+            <PointCode />
           </UserRoute>
         ),
       },
@@ -332,6 +345,40 @@ const router = createBrowserRouter([
         ),
       },
 
+
+      // ✅ アンケート管理
+      {
+        path: "admin-surveys",
+        element: (
+          <AdminRoute>
+            <AdminSurveys />
+          </AdminRoute>
+        ),
+      },
+      {
+        path: "admin-survey-new",
+        element: (
+          <AdminRoute>
+            <AdminSurveyEdit mode="new" />
+          </AdminRoute>
+        ),
+      },
+      {
+        path: "admin-survey-edit/:id",
+        element: (
+          <AdminRoute>
+            <AdminSurveyEdit mode="edit" />
+          </AdminRoute>
+        ),
+      },
+      {
+        path: "admin-survey-results/:id",
+        element: (
+          <AdminRoute>
+            <AdminSurveyResults />
+          </AdminRoute>
+        ),
+      },
 
       // ✅ ポイント管理
       {

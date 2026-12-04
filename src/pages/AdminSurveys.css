@@ -1,0 +1,272 @@
+/* src/pages/AdminSurveys.css — アンケート管理（一覧・回答結果で共通） */
+
+.admin-surveys-page {
+  --as-wine: #8b1e3f;
+  --as-wine-soft: #fdf2f5;
+  --as-line: rgba(148, 163, 184, 0.24);
+  --as-sub: #64748b;
+  padding: 96px 16px 80px;
+  max-width: 960px;
+  margin: 0 auto;
+  color: #111827;
+  font-family:
+    "游ゴシック体", "Yu Gothic", YuGothic, "ヒラギノ角ゴ ProN",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+}
+.admin-surveys-page * { box-sizing: border-box; }
+
+/* ---------- ヘッダー ---------- */
+.as-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.as-title { margin: 0 0 6px; font-size: 22px; font-weight: 900; letter-spacing: 0.02em; }
+.as-title::after {
+  content: "";
+  display: block;
+  width: 34px;
+  height: 2px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--as-wine);
+}
+.as-lead { margin: 12px 0 0; max-width: 560px; font-size: 12.5px; color: var(--as-sub); line-height: 1.7; }
+.as-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- 集計 ---------- */
+.as-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 16px;
+}
+.as-stat {
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--as-line);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.as-stat.is-on { border-color: rgba(22, 163, 74, 0.3); background: #f0fdf4; }
+.as-stat-label { font-size: 11.5px; font-weight: 800; color: var(--as-sub); }
+.as-stat-value { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+/* ---------- 一覧 ---------- */
+.as-list { display: grid; gap: 12px; }
+.as-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--as-sub);
+  background: #fff;
+  border: 1px dashed var(--as-line);
+  border-radius: 16px;
+}
+.as-card {
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--as-line);
+  border-radius: 16px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.05);
+  min-width: 0;
+}
+.as-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.as-pill,
+.as-tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.as-pill.on { background: #dcfce7; color: #15803d; }
+.as-pill.off { background: #f1f5f9; color: #64748b; }
+.as-tag { background: #f1f5f9; color: #334155; }
+.as-tag.reward-coupon { background: #fff7ed; color: #c2410c; }
+.as-tag.reward-points { background: #eff6ff; color: #1d4ed8; }
+.as-count { margin-left: auto; font-size: 12px; color: var(--as-sub); }
+.as-count b { font-size: 16px; color: #111827; font-variant-numeric: tabular-nums; }
+
+.as-card-title { margin: 10px 0 4px; font-size: 16.5px; font-weight: 900; line-height: 1.45; word-break: break-word; }
+.as-card-meta { margin: 0; font-size: 12px; color: var(--as-sub); line-height: 1.7; }
+
+.as-link {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--as-wine-soft);
+  border: 1px solid rgba(139, 30, 63, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.as-link-url {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--as-wine);
+  word-break: break-all;
+  text-decoration: none;
+}
+.as-link-url:hover { text-decoration: underline; }
+.as-link-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.as-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* ---------- ボタン ---------- */
+.admin-surveys-page .btn,
+.as-qr-panel .btn {
+  padding: 10px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--as-line, rgba(148, 163, 184, 0.24));
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  cursor: pointer;
+  white-space: nowrap;
+  width: auto; /* 全体の .btn { width: 100% } を打ち消す */
+}
+.admin-surveys-page .btn:disabled { opacity: 0.45; cursor: default; }
+.admin-surveys-page .btn.primary,
+.as-qr-panel .btn.primary { background: #8b1e3f; border-color: #8b1e3f; color: #fff; }
+.admin-surveys-page .btn.ghost { background: transparent; }
+.admin-surveys-page .btn.tiny { padding: 7px 11px; font-size: 12px; }
+.admin-surveys-page .btn.danger { border-color: rgba(220, 38, 38, 0.4); color: #b91c1c; }
+.admin-surveys-page .btn.danger:hover { background: #fef2f2; }
+
+/* ---------- QR ---------- */
+.as-qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.as-qr-panel {
+  width: min(360px, 100%);
+  padding: 20px;
+  background: #fff;
+  border-radius: 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.as-qr-title { margin: 0; font-size: 15px; font-weight: 900; }
+.as-qr-code { padding: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.as-qr-url { margin: 0; font-size: 11.5px; color: #64748b; word-break: break-all; }
+
+/* ---------- 回答結果 ---------- */
+.asr-tabs { display: flex; gap: 6px; margin: 16px 0 12px; flex-wrap: wrap; }
+.asr-tab {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--as-line);
+  background: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.asr-tab.active { background: #111827; border-color: #111827; color: #fff; }
+
+.asr-q {
+  margin-top: 12px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--as-line);
+  border-radius: 16px;
+}
+.asr-q-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.asr-q-no {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--as-wine);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+.asr-q-label { flex: 1 1 200px; margin: 0; font-size: 14.5px; font-weight: 900; line-height: 1.5; }
+.asr-q-sub { font-size: 11.5px; color: var(--as-sub); font-weight: 700; }
+
+.asr-bars { display: grid; gap: 8px; margin-top: 12px; }
+.asr-bar-row {
+  display: grid;
+  grid-template-columns: minmax(80px, 180px) minmax(0, 1fr) 76px;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.asr-bar-label { font-weight: 800; word-break: break-word; }
+.asr-bar { height: 12px; border-radius: 999px; background: #f1f5f9; overflow: hidden; }
+.asr-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--as-wine); }
+.asr-bar-num { text-align: right; font-variant-numeric: tabular-nums; color: #334155; font-weight: 800; }
+
+.asr-texts { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.asr-texts li {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.asr-texts time { display: block; margin-top: 2px; font-size: 10.5px; color: #94a3b8; }
+.asr-none { margin: 12px 0 0; font-size: 12.5px; color: var(--as-sub); }
+
+.asr-resp {
+  margin-top: 10px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--as-line);
+  border-radius: 14px;
+}
+.asr-resp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--as-sub); }
+.asr-resp-head b { color: #111827; }
+.asr-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  background: #f1f5f9;
+  color: #334155;
+}
+.asr-reward code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.asr-reward.used { background: #dcfce7; color: #15803d; }
+.asr-resp dl { margin: 10px 0 0; display: grid; gap: 8px; }
+.asr-resp dt { font-size: 11.5px; font-weight: 900; color: #475569; }
+.asr-resp dd { margin: 2px 0 0; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+
+@media (max-width: 720px) {
+  .admin-surveys-page { padding: 88px 14px 80px; }
+  .as-stat-value { font-size: 18px; }
+  .asr-bar-row { grid-template-columns: minmax(0, 1fr) 64px; }
+  .asr-bar-row .asr-bar { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -268,11 +268,19 @@ function AccountMenu() {
             </div>
 
             <div className="account-points-note">決済時にポイントを使用できます（1pt = 1円）。</div>
+
+            <button className="account-points-code" onClick={() => navigate("/account/point-code")}>
+              🎁 ポイントコードを入力
+            </button>
           </section>
 
           <section className="account-actions">
             <button className="acc-btn" onClick={() => navigate("/orders")}>
               購入履歴を見る
+            </button>
+
+            <button className="acc-btn" onClick={() => navigate("/account/point-code")}>
+              ポイントコード入力
             </button>
 
             <button className="acc-btn" onClick={() => navigate("/favorites")}>
