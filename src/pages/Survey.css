@@ -228,6 +228,68 @@
   margin-top: 2px;
 }
 
+/* 選択チップ（学年・利用頻度） */
+.survey-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.survey-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 72, 0, 0.18);
+  background: rgba(255, 253, 249, 0.96);
+
+  font-size: 13px;
+  font-weight: 900;
+  color: rgba(66, 45, 20, 0.92);
+
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease,
+    color 0.12s ease, transform 0.12s ease;
+}
+
+.survey-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.survey-chip:hover {
+  border-color: rgba(249, 115, 22, 0.4);
+  background: rgba(255, 249, 240, 0.98);
+}
+
+.survey-chip.is-selected {
+  border-color: rgba(249, 115, 22, 0.55);
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(245, 158, 11, 0.14));
+  color: #b45309;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.14);
+}
+
+.survey-chip:focus-within {
+  box-shadow: 0 0 0 4px var(--sv-focus);
+}
+
+.survey-field.is-error .survey-chip {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+.survey-field.is-error .survey-chip.is-selected {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(254, 242, 242, 0.95);
+  color: rgba(153, 27, 27, 0.95);
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.12);
+}
+
 /* 送信ボタン */
 .survey-primary-btn {
   display: flex;

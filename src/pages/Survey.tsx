@@ -6,10 +6,22 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 import "./Survey.css";
 
-type FieldKey = "q1" | "q2" | "q3";
+type FieldKey = "grade" | "usage" | "q1" | "q2" | "q3";
 type Errors = Partial<Record<FieldKey, string>>;
 
+const GRADES = ["1年", "2年", "3年", "4年"] as const;
+
+const USAGE_OPTIONS = [
+  { value: "ほぼ使っていない", label: "ほぼ使っていない" },
+  { value: "月に数回", label: "月に数回" },
+  { value: "週に1〜2回", label: "週に1〜2回" },
+  { value: "週に3〜4回", label: "週に3〜4回" },
+  { value: "ほぼ毎日", label: "ほぼ毎日" },
+] as const;
+
 export default function Survey() {
+  const [grade, setGrade] = useState("");
+  const [usage, setUsage] = useState("");
   const [q1, setQ1] = useState("");
   const [q2, setQ2] = useState("");
   const [q3, setQ3] = useState("");
@@ -24,6 +36,8 @@ export default function Survey() {
 
   const validate = (): Errors => {
     const e: Errors = {};
+    if (!grade) e.grade = "学年を選んでください。";
+    if (!usage) e.usage = "利用頻度を選んでください。";
     if (!q1.trim()) e.q1 = "欲しい商品を入力してください。";
     if (!q2.trim()) e.q2 = "買える価格を入力してください。";
     if (!q3.trim()) e.q3 = "置いてほしいものを入力してください。";
@@ -53,6 +67,8 @@ export default function Survey() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          grade,
+          usage,
           q1: q1.trim(),
           q2: q2.trim(),
           q3: q3.trim(),
@@ -102,7 +118,7 @@ export default function Survey() {
               <span className="survey-badge">商品リクエスト</span>
               <h1 className="survey-title">欲しい商品を教えてください</h1>
               <p className="survey-sub">
-                これから扱う商品づくりの参考にします。3つだけ、自由にご記入ください。
+                これから扱う商品づくりの参考にします。はじめに学年と利用頻度を選び、3つの質問にご記入ください。
               </p>
             </div>
 
@@ -124,9 +140,61 @@ export default function Survey() {
                 </div>
               )}
 
+              <div className={`survey-field ${errors.grade ? "is-error" : ""}`}>
+                <label>
+                  <span className="survey-num">1</span>
+                  学年を教えてください
+                  <span className="survey-req">必須</span>
+                </label>
+                <div className="survey-chips" role="radiogroup" aria-label="学年">
+                  {GRADES.map((g) => (
+                    <label
+                      key={g}
+                      className={`survey-chip ${grade === g ? "is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="survey-grade"
+                        value={g}
+                        checked={grade === g}
+                        onChange={() => setGrade(g)}
+                      />
+                      <span>{g}</span>
+                    </label>
+                  ))}
+                </div>
+                {errors.grade && <div className="survey-error">{errors.grade}</div>}
+              </div>
+
+              <div className={`survey-field ${errors.usage ? "is-error" : ""}`}>
+                <label>
+                  <span className="survey-num">2</span>
+                  このアプリをどのくらい利用していますか？
+                  <span className="survey-req">必須</span>
+                </label>
+                <div className="survey-chips" role="radiogroup" aria-label="利用頻度">
+                  {USAGE_OPTIONS.map((u) => (
+                    <label
+                      key={u.value}
+                      className={`survey-chip ${usage === u.value ? "is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="survey-usage"
+                        value={u.value}
+                        checked={usage === u.value}
+                        onChange={() => setUsage(u.value)}
+                      />
+                      <span>{u.label}</span>
+                    </label>
+                  ))}
+                </div>
+                {errors.usage && <div className="survey-error">{errors.usage}</div>}
+              </div>
+
               <div className={`survey-field ${errors.q1 ? "is-error" : ""}`}>
                 <label htmlFor="survey-q1">
-                  <span className="survey-num">1</span>
+                  <span className="survey-num">3</span>
                   お菓子で欲しい商品は？
                   <span className="survey-req">必須</span>
                 </label>
@@ -143,7 +211,7 @@ export default function Survey() {
 
               <div className={`survey-field ${errors.q2 ? "is-error" : ""}`}>
                 <label htmlFor="survey-q2">
-                  <span className="survey-num">2</span>
+                  <span className="survey-num">4</span>
                   その商品は1個いくらなら買いますか？
                   <span className="survey-req">必須</span>
                 </label>
@@ -160,7 +228,7 @@ export default function Survey() {
 
               <div className={`survey-field ${errors.q3 ? "is-error" : ""}`}>
                 <label htmlFor="survey-q3">
-                  <span className="survey-num">3</span>
+                  <span className="survey-num">5</span>
                   お菓子以外で置いてほしいものは？
                   <span className="survey-req">必須</span>
                 </label>

@@ -1,6 +1,8 @@
 -- 商品リクエストアンケートの回答保存
 create table if not exists public.survey_responses (
   id uuid primary key default gen_random_uuid(),
+  grade text,
+  usage_frequency text,
   q1_want text not null,
   q2_price text not null,
   q3_drinks_meals text not null,

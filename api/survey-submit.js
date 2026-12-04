@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, status: "METHOD_NOT_ALLOWED" });
 
   try {
-    const { q1, q2, q3, hp } = req.body || {};
+    const { grade, usage, q1, q2, q3, hp } = req.body || {};
 
     // honeypot（ボット対策）: 何か入ってたら“成功扱いで捨てる”
     if (hp && String(hp).trim() !== "") {
@@ -24,8 +24,10 @@ export default async function handler(req, res) {
     const a1 = trimStr(q1);
     const a2 = trimStr(q2);
     const a3 = trimStr(q3);
+    const gradeVal = trimStr(grade).slice(0, 20);
+    const usageVal = trimStr(usage).slice(0, 50);
 
-    if (!a1 || !a2 || !a3) {
+    if (!gradeVal || !usageVal || !a1 || !a2 || !a3) {
       return res.status(400).json({ ok: false, status: "MISSING" });
     }
 
@@ -41,6 +43,8 @@ export default async function handler(req, res) {
       try {
         const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
         const { error } = await sb.from("survey_responses").insert({
+          grade: gradeVal,
+          usage_frequency: usageVal,
           q1_want: c1,
           q2_price: c2,
           q3_drinks_meals: c3,
@@ -71,6 +75,8 @@ export default async function handler(req, res) {
 
       const message =
         "【商品リクエストアンケート】\n\n" +
+        `■ 学年: ${gradeVal}\n` +
+        `■ 利用頻度: ${usageVal}\n\n` +
         "■ 1. お菓子で欲しい商品\n" +
         `${c1}\n\n` +
         "■ 2. 1個いくらなら買うか\n" +
