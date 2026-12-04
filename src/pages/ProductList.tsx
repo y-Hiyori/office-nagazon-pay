@@ -26,7 +26,6 @@ type ProductRow = {
   saleMode: "total" | "per_order" | null;
   saleQty: number;
   saleEndsAt: string | null;
-  originalPrice: number | null;
   stock: number;
   imageData: string | null;
   isShipping: boolean;
@@ -86,11 +85,6 @@ function ProductList() {
   const formatPrice = (value: number | string) =>
     Number(value ?? 0).toLocaleString("ja-JP");
 
-  const getOriginalPrice = (row: { originalPrice?: number | null; price: number }) => {
-    const original = Number(row.originalPrice ?? 0);
-    return Number.isFinite(original) && original > row.price ? original : null;
-  };
-
   useEffect(() => {
     const loadProducts = async () => {
       setLoading(true);
@@ -111,7 +105,6 @@ function ProductList() {
 
       const rows: ProductRow[] = (data ?? []).map((p: any) => {
         const createdAt = p.created_at ?? p.createdAt ?? null;
-        const originalPriceNum = Number(p.original_price ?? p.originalPrice ?? 0);
 
         const isNew = createdAt
           ? now - new Date(createdAt).getTime() <= NEW_PERIOD_MS
@@ -129,10 +122,6 @@ function ProductList() {
           saleMode: null,
           saleQty: 0,
           saleEndsAt: null,
-          originalPrice:
-            Number.isFinite(originalPriceNum) && originalPriceNum > Number(p.price ?? 0)
-              ? originalPriceNum
-              : null,
           stock: Number(p.stock ?? 0),
           imageData: p.imageData ?? findProductImage(Number(p.id)) ?? null,
           isShipping: !!(p as any).is_shipping,
@@ -274,12 +263,11 @@ function ProductList() {
               const groupMinPrice = Math.min(...groupPrices);
               const priceVaries = isGroup && new Set(groupPrices).size > 1;
               const soldOut = (p.stock ?? 0) <= 0;
-              const originalPrice = getOriginalPrice(p);
-              // 0円セールも有効
+              // ✅ セール表示は「セール設定」だけで決める（0円セールも有効）
               const saleLotPrice = p.salePrice != null && p.salePrice >= 0 ? p.salePrice : null;
               const basePrice = isMember && p.memberPrice ? p.memberPrice : p.price;
               const shownPrice = saleLotPrice != null ? saleLotPrice : basePrice;
-              const comparePrice = originalPrice ?? (saleLotPrice != null ? basePrice : null);
+              const comparePrice = saleLotPrice != null ? basePrice : null;
               const isSale = !!comparePrice || saleLotPrice != null;
               const discountYen = comparePrice
                 ? Math.max(0, comparePrice - shownPrice)
@@ -367,9 +355,9 @@ function ProductList() {
                   ) : null}
 
                   <div className="plist-price-wrap">
-  {isSale && originalPrice && !priceVaries ? (
+  {isSale && comparePrice && comparePrice > shownPrice && !priceVaries ? (
     <div className="plist-price-old">
-      ¥{formatPrice(originalPrice)}
+      ¥{formatPrice(comparePrice)}
     </div>
   ) : null}
 

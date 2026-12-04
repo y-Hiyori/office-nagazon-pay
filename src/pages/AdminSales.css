@@ -1,521 +1,425 @@
-/* src/pages/AdminSales.css */
+/* src/pages/AdminSales.css — 売上状況（管理画面）
+   クラスは sd- で始め、他の管理画面（as- など）と衝突しないようにしています */
 
-.admin-sales-page {
-  min-height: 100vh;
-  padding: 20px 16px 40px;
-  background: radial-gradient(circle at top, #e5edff 0, #f5f5f7 40%, #f9fafb 100%);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-}
-
-/* メインカード */
-.admin-sales-card {
-  max-width: 680px;
+.sales-dash {
+  --sd-wine: #8b1e3f;
+  --sd-wine-2: #b0345c;
+  --sd-wine-soft: #fdf2f5;
+  --sd-line: rgba(148, 163, 184, 0.26);
+  --sd-sub: #64748b;
+  --sd-text: #111827;
+  --sd-good: #15803d;
+  --sd-bad: #b91c1c;
+  max-width: 1080px;
   margin: 0 auto;
-  background: rgba(255, 255, 255, 0.98);
-  border-radius: 22px;
-  padding: 20px 22px 30px;
-  box-shadow:
-    0 18px 45px rgba(15, 23, 42, 0.14),
-    0 0 0 1px rgba(148, 163, 184, 0.12);
+  padding: 96px 16px 80px;
+  color: var(--sd-text);
+  font-family:
+    "游ゴシック体", "Yu Gothic", YuGothic, "ヒラギノ角ゴ ProN",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
 }
+.sales-dash * { box-sizing: border-box; }
+.sales-dash button { font-family: inherit; }
 
-/* タイトル */
-.admin-sales-title {
-  text-align: center;
-  margin: 4px 0 4px;
-  font-size: 22px;
+/* ---------- ボタン ---------- */
+.sd-btn {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 13.5px;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  color: #111827;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
+.sd-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sd-btn-excel { background: #fff; border-color: rgba(22, 163, 74, 0.45); color: #15803d; }
+.sd-btn-excel:not(:disabled):hover { background: #f0fdf4; }
+.sd-btn-ghost { background: #fff; border-color: rgba(139, 30, 63, 0.3); color: var(--sd-wine); }
+.sd-btn-ghost:not(:disabled):hover { background: var(--sd-wine-soft); }
 
-.admin-sales-title::after {
+/* ---------- ヘッダー ---------- */
+.sd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sd-title { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: 0.02em; }
+.sd-title::after {
   content: "";
   display: block;
-  width: 56px;
-  height: 3px;
+  width: 34px;
+  height: 2px;
+  margin-top: 12px;
   border-radius: 999px;
-  margin: 10px auto 0;
-  background: linear-gradient(90deg, #4f46e5, #f97316);
+  background: var(--sd-wine);
 }
+.sd-lead { margin: 10px 0 0; font-size: 12.5px; color: var(--sd-sub); }
+.sd-head-actions { display: flex; gap: 8px; }
+.sd-excel-msg { margin: 8px 0 0; font-size: 12.5px; font-weight: 800; color: #15803d; text-align: right; }
 
-.admin-sales-range {
-  text-align: center;
-  margin: 10px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: #6b7280;
-}
-
-/* 日 / 週 / 月 / 年 切り替えボタン */
-.admin-sales-mode {
-  margin-top: 20px;
-  display: inline-flex;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 999px;
-  background: #f3f4f6;
-  border: 1px solid rgba(209, 213, 219, 0.7);
-  position: relative;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.mode-btn {
-  padding: 6px 16px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  font-size: 13px;
-  color: #6b7280;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.1s ease;
-}
-
-.mode-btn:hover {
-  background: rgba(255, 255, 255, 0.8);
-  transform: translateY(-1px);
-}
-
-.mode-btn.active {
-  background: #111827;
-  color: #f9fafb;
-}
-
-/* 日付行 */
-.admin-sales-date-row {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  justify-content: center;
-  font-size: 14px;
-  color: #4b5563;
-}
-
-.admin-sales-date-row label {
-  font-weight: 500;
-}
-
-.admin-sales-date-row input[type="date"],
-.admin-sales-date-row input[type="month"],
-.admin-sales-date-row input[type="number"] {
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid #d1d5db;
-  font-size: 14px;
-  outline: none;
-  background: #f9fafb;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-}
-
-.admin-sales-date-row input:focus {
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.25);
-  background: #ffffff;
-}
-
-/* ===== サマリーカード ===== */
-.as-cards {
-  margin-top: 18px;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-.as-card {
-  position: relative;
-  padding: 14px 15px;
+/* ---------- 期間の切り替え ---------- */
+.sd-period {
+  margin: 18px 0 16px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--sd-line);
   border-radius: 16px;
-  background: linear-gradient(160deg, #f8fafc, #eef2ff);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  min-width: 0;
-}
-
-.as-card-main {
-  background: linear-gradient(160deg, #eef2ff, #e0e7ff);
-  border-color: rgba(79, 70, 229, 0.35);
-}
-
-.as-card-points {
-  background: linear-gradient(160deg, #fff7ed, #ffedd5);
-  border-color: rgba(249, 115, 22, 0.3);
-}
-
-.as-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: #4b5563;
-  letter-spacing: 0.02em;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   flex-wrap: wrap;
 }
-
-.as-value {
-  margin-top: 6px;
-  font-size: 20px;
-  font-weight: 800;
-  color: #111827;
-  font-feature-settings: "tnum" 1;
-  letter-spacing: -0.01em;
-}
-
-.as-card-main .as-value {
-  font-size: 24px;
-  color: #312e81;
-}
-
-.as-minus {
-  color: #b45309;
-}
-
-.as-sub {
-  margin-top: 4px;
-  font-size: 11px;
-  color: #6b7280;
-  line-height: 1.5;
-}
-
-.as-tag {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  padding: 2px 6px;
+.sd-modes {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
   border-radius: 999px;
-  background: #fed7aa;
-  color: #9a3412;
-  white-space: nowrap;
+  background: #f1f5f9;
 }
-
-.as-note {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #6b7280;
-  text-align: center;
-}
-
-/* ===== Excel ダウンロード ===== */
-.as-excel-row {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: #f3f4f6;
-  border: 1px dashed rgba(148, 163, 184, 0.6);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-}
-
-.as-excel-btn {
-  width: 100%;
-  padding: 12px 16px;
+.sd-mode {
+  width: auto;
+  min-width: 48px;
+  min-height: 36px;
+  padding: 6px 14px;
   border: none;
-  border-radius: 14px;
-  background: linear-gradient(90deg, #16a34a, #059669);
-  color: #ffffff;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
   font-size: 14px;
   font-weight: 800;
-  letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.28);
-  transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
+.sd-mode.is-active { background: var(--sd-wine); color: #fff; box-shadow: 0 2px 6px rgba(139, 30, 63, 0.3); }
 
-.as-excel-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 22px rgba(22, 163, 74, 0.36);
-}
-
-.as-excel-btn:active {
-  transform: scale(0.98);
-}
-
-.as-excel-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.as-excel-msg {
-  margin: 0;
-  font-size: 12px;
+.sd-nav { flex: 1 1 280px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sd-nav-arrow {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--sd-line);
+  background: #fff;
+  color: var(--sd-wine);
+  font-size: 22px;
   font-weight: 700;
-  color: #15803d;
+  line-height: 1;
+  cursor: pointer;
 }
-
-.as-excel-hint {
-  margin: 0;
-  font-size: 11px;
-  color: #6b7280;
+.sd-nav-arrow:hover { background: var(--sd-wine-soft); }
+.sd-nav-center { flex: 1; min-width: 0; text-align: center; }
+.sd-nav-label { font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.sd-nav-pick {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--sd-sub);
 }
-
-/* ===== 商品別一覧 ===== */
-.as-list-title {
-  margin: 22px 0 10px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #374151;
-  text-align: center;
+.sd-nav-pick input {
+  padding: 3px 8px;
+  border: 1px solid var(--sd-line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #f8fafc;
+  color: var(--sd-text);
 }
+.sd-nav-pick input[type="number"] { width: 84px; }
+.sd-nav-pick input:focus { outline: 2px solid rgba(139, 30, 63, 0.35); outline-offset: 1px; }
 
-.admin-sales-list {
-  margin-top: 4px;
+/* ---------- 主要な数字 ---------- */
+.sd-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.sd-kpi {
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--sd-line);
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.sales-item {
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #f9fafb;
-  border: 1px solid rgba(209, 213, 219, 0.8);
-  cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-}
-
-.sales-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
-  border-color: #c7d2fe;
-}
-
-.sales-item-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.sales-name {
-  font-size: 14px;
-  font-weight: 700;
-  color: #111827;
+  gap: 4px;
   min-width: 0;
+}
+.sd-kpi.is-main {
+  background: linear-gradient(160deg, #fff 0%, var(--sd-wine-soft) 100%);
+  border-color: rgba(139, 30, 63, 0.28);
+}
+.sd-kpi-label { font-size: 12px; font-weight: 800; color: var(--sd-sub); }
+.sd-kpi-value {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
+.sd-kpi.is-main .sd-kpi-value { color: var(--sd-wine); }
+.sd-kpi-value small { margin-left: 2px; font-size: 13px; font-weight: 800; }
+.sd-kpi-value.is-neg { color: var(--sd-bad); }
+.sd-kpi-sub { font-size: 11.5px; color: var(--sd-sub); }
+.sd-kpi-sub b { color: var(--sd-text); font-size: 13px; }
 
-.sales-qty {
-  font-size: 12px;
-  font-weight: 700;
-  color: #6b7280;
-  flex-shrink: 0;
-}
-
-.sales-badges {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 8px 0 2px;
-}
-
-.sales-badge {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 3px 9px;
+.sd-delta {
+  align-self: flex-start;
+  padding: 2px 8px;
   border-radius: 999px;
-}
-
-.sales-badge.coupon {
-  background: rgba(79, 70, 229, 0.1);
-  color: #4338ca;
-}
-
-.sales-badge.points {
-  background: rgba(249, 115, 22, 0.12);
-  color: #9a3412;
-}
-
-.sales-item-bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  margin-top: 6px;
-}
-
-.sales-subtotal-raw {
-  font-size: 11px;
-  color: #9ca3af;
-  font-weight: 700;
-}
-
-.sales-subtotal {
-  font-size: 15px;
+  font-size: 11.5px;
   font-weight: 800;
-  color: #111827;
-  font-feature-settings: "tnum" 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
+.sd-delta.is-up { background: #dcfce7; color: var(--sd-good); }
+.sd-delta.is-down { background: #fee2e2; color: var(--sd-bad); }
+.sd-delta.is-flat,
+.sd-delta.is-none { background: #f1f5f9; color: #475569; }
 
-/* 状態表示 */
-.admin-sales-loading,
-.admin-sales-error,
-.admin-sales-empty {
-  margin-top: 20px;
-  text-align: center;
-  font-size: 14px;
-  color: #6b7280;
+/* ---------- パネル共通 ---------- */
+.sd-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
 }
-
-.admin-sales-error {
-  color: #ef4444;
-}
-
-@media (max-width: 480px) {
-  .admin-sales-card {
-    padding: 18px 16px 26px;
-  }
-  .as-card {
-    padding: 12px;
-  }
-  .as-value {
-    font-size: 17px;
-  }
-  .as-card-main .as-value {
-    font-size: 20px;
-  }
-}
-
-/* ===== 商品別売上比較グラフ ===== */
-.as-chart {
-  margin-top: 18px;
-  padding: 14px;
+.sd-panel {
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid var(--sd-line);
   border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid rgba(209, 213, 219, 0.7);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+  min-width: 0;
 }
+.sd-panel-head { margin-bottom: 12px; }
+.sd-panel-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
+.sd-panel-head h3 span { font-size: 12px; font-weight: 700; color: var(--sd-sub); }
+.sd-panel-note { margin: 4px 0 0; font-size: 12px; color: var(--sd-sub); }
+.sd-panel-note b { color: var(--sd-text); }
 
-.as-chart-title {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #374151;
-  text-align: center;
+/* ---------- 推移グラフ ---------- */
+.sd-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 200px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid #e2e8f0;
+  background-image: linear-gradient(to top, #f1f5f9 1px, transparent 1px);
+  background-size: 100% 25%;
 }
-
-.as-chart-bars {
+.sd-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  cursor: pointer;
 }
-
-.as-chart-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.sd-bar-track { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.sd-bar-fill {
+  width: 70%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: rgba(139, 30, 63, 0.55);
+  transition: background 0.12s ease;
 }
-
-.as-chart-name {
-  width: 34%;
-  flex-shrink: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #374151;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-chart-track {
-  flex: 1;
+.sd-bar.is-best .sd-bar-fill { background: var(--sd-wine); }
+.sd-bar:hover .sd-bar-fill,
+.sd-bar.is-picked .sd-bar-fill { background: #5c1229; }
+.sd-bar:hover,
+.sd-bar.is-picked { background: rgba(139, 30, 63, 0.06); border-radius: 6px 6px 0 0; }
+.sd-bar-label {
   height: 18px;
-  background: #f3f4f6;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.as-chart-bar {
-  height: 100%;
-  background: #4f46e5;
-  border-radius: 999px;
-  min-width: 4px;
-}
-
-.as-chart-bar.top {
-  background: #f97316;
-}
-
-.as-chart-val {
-  width: 92px;
-  flex-shrink: 0;
-  text-align: right;
-  font-size: 12px;
-  font-weight: 800;
-  color: #111827;
-  font-feature-settings: "tnum" 1;
-}
-
-@media (max-width: 480px) {
-  .as-chart-name {
-    width: 42%;
-  }
-  .as-chart-val {
-    width: 76px;
-    font-size: 11px;
-  }
-}
-
-
-/* ---------- v16：仕入れ原価・粗利 ---------- */
-.as-card-cost .as-value {
-  color: #b45309;
-}
-
-.sales-item-cost {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(21, 128, 61, 0.07);
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.sales-cost-raw {
-  color: #7c5a12;
-}
-
-.sales-cost-unit {
-  font-weight: 500;
-  color: #8a9099;
-  font-size: 11.5px;
-}
-
-.sales-profit {
-  color: #15803d;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--sd-sub);
   white-space: nowrap;
+  overflow: visible;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
+.sd-trend-foot {
+  margin-top: 14px;
+  min-height: 38px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+.sd-trend-foot b { color: var(--sd-text); font-variant-numeric: tabular-nums; }
 
-/* v39：緊急修正への導線 */
-.as-correct-link {
+/* ---------- お金の内訳 ---------- */
+.sd-flow-list { margin: 0; }
+.sd-flow-row {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 2px;
+  font-size: 13.5px;
+  border-bottom: 1px dashed #e5e7eb;
+}
+.sd-flow-row dt { color: #334155; font-weight: 700; }
+.sd-flow-row dt span {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sd-sub);
+}
+.sd-flow-row dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sd-flow-row.is-minus dt { padding-left: 12px; font-weight: 600; }
+.sd-flow-row.is-minus dd { color: #9a3412; font-weight: 700; }
+.sd-flow-row.is-total { border-bottom: 1px solid #cbd5e1; }
+.sd-flow-row.is-total dt,
+.sd-flow-row.is-total dd { font-weight: 900; color: var(--sd-text); }
+.sd-flow-row.is-result {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--sd-wine-soft);
+}
+.sd-flow-row.is-result dt { color: var(--sd-wine); font-weight: 900; }
+.sd-flow-row.is-result dd { color: var(--sd-wine); font-size: 17px; font-weight: 900; }
+
+.sd-chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.sd-chips li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #334155;
+}
+.sd-note { margin: 10px 0 0; font-size: 11.5px; color: var(--sd-sub); line-height: 1.6; }
+.sd-correct {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  margin: 0 0 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  font-size: 13px;
-  color: #92400e;
-  font-weight: 700;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--sd-sub);
 }
-.as-correct-link button {
-  min-height: 40px;
-  padding: 8px 14px;
+.sd-correct .sd-btn { min-height: 34px; padding: 6px 12px; font-size: 12.5px; }
+
+/* ---------- 商品ランキング ---------- */
+.sd-rank { margin-top: 14px; }
+.sd-rank-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sd-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: #f1f5f9; }
+.sd-seg button {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: none;
   border-radius: 999px;
-  border: 1px solid #f59e0b;
-  background: #fff;
-  color: #b45309;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
   font-weight: 800;
-  font-family: inherit;
-  white-space: nowrap;
+  cursor: pointer;
+}
+.sd-seg button.is-active { background: #fff; color: var(--sd-wine); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12); }
+
+.sd-rank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sd-rank-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.sd-rank-item:hover { background: #fafafa; border-color: var(--sd-line); }
+.sd-rank-no {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.sd-rank-no.is-top1 { background: var(--sd-wine); color: #fff; }
+.sd-rank-no.is-top2,
+.sd-rank-no.is-top3 { background: var(--sd-wine-soft); color: var(--sd-wine); }
+.sd-rank-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.sd-rank-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sd-rank-name { font-size: 14px; font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
+.sd-rank-val { font-size: 15px; font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sd-rank-val small { margin-left: 1px; font-size: 11px; }
+.sd-rank-track { height: 6px; border-radius: 999px; background: #f1f5f9; overflow: hidden; }
+.sd-rank-fill { display: block; height: 100%; border-radius: 999px; background: var(--sd-wine-2); }
+.sd-rank-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--sd-sub); }
+.sd-rank-meta .is-pos { color: var(--sd-good); font-weight: 700; }
+.sd-rank-meta .is-neg { color: var(--sd-bad); font-weight: 700; }
+.sd-tag { padding: 0 7px; border-radius: 999px; font-weight: 800; }
+.sd-tag.is-coupon { background: #fff7ed; color: #c2410c; }
+.sd-tag.is-points { background: #eff6ff; color: #1d4ed8; }
+.sd-rank-go { flex-shrink: 0; font-size: 20px; color: #cbd5e1; }
+.sd-rank-more { display: block; margin: 12px auto 0; }
+
+/* ---------- 状態表示 ---------- */
+.sd-empty,
+.sd-error {
+  margin-top: 14px;
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--sd-sub);
+  background: #fff;
+  border: 1px dashed var(--sd-line);
+  border-radius: 16px;
+}
+.sd-error { color: var(--sd-bad); }
+
+/* ---------- タブレット・スマホ ---------- */
+@media (max-width: 860px) {
+  .sd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sd-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .sales-dash { padding: 84px 12px 64px; }
+  .sd-head-actions .sd-btn { min-height: 36px; padding: 6px 12px; font-size: 12.5px; }
+  .sd-period { padding: 10px 8px; gap: 10px; }
+  .sd-modes { width: 100%; }
+  .sd-mode { flex: 1; }
+  .sd-nav { flex-basis: 100%; }
+  .sd-now { margin: 0 auto; }
+  .sd-kpis { gap: 8px; }
+  .sd-kpi { padding: 12px; }
+  .sd-kpi-value { font-size: 21px; }
+  .sd-panel { padding: 14px 12px; }
+  .sd-bars { height: 160px; gap: 1px; }
+  .sd-bar-label { font-size: 9.5px; }
+  .sd-rank-item { padding: 10px 6px; gap: 10px; }
+  .sd-rank-go { display: none; }
 }

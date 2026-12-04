@@ -48,3 +48,53 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ],
   },
 ];
+
+// ✅ 詳細・作成ページ → 親メニューの見出し（ヘッダーに「いまどこにいるか」を出すため）
+const SUB_PAGES: { prefix: string; title: string; parent: string }[] = [
+  { prefix: "/admin-add", title: "商品を追加", parent: "/admin-page" },
+  { prefix: "/admin-user-detail", title: "会員の詳細", parent: "/admin-users" },
+  { prefix: "/admin-user-orders", title: "会員の購入履歴", parent: "/admin-users" },
+  { prefix: "/admin-order-detail", title: "注文の詳細", parent: "/admin-orders" },
+  { prefix: "/admin-sales-product", title: "商品別の注文", parent: "/admin-sales" },
+  { prefix: "/admin-coupon-new", title: "クーポン作成", parent: "/admin-coupons" },
+  { prefix: "/admin-coupon-edit", title: "クーポン編集", parent: "/admin-coupons" },
+  { prefix: "/admin-notice-new", title: "お知らせ作成", parent: "/admin-notices" },
+  { prefix: "/admin-notice-edit", title: "お知らせ編集", parent: "/admin-notices" },
+  { prefix: "/admin-survey-new", title: "アンケート作成", parent: "/admin-surveys" },
+  { prefix: "/admin-survey-edit", title: "アンケート編集", parent: "/admin-surveys" },
+  { prefix: "/admin-survey-results", title: "アンケート結果", parent: "/admin-surveys" },
+];
+
+const ALL_ITEMS = ADMIN_NAV.flatMap((g) => g.items);
+
+const startsWithPath = (pathname: string, path: string) =>
+  pathname === path || pathname.startsWith(path + "/");
+
+export type AdminPageInfo = {
+  title: string;
+  icon: string;
+  // 一覧などの親ページ（詳細ページのときだけ）
+  parent: { label: string; path: string } | null;
+};
+
+export function adminPageInfo(pathname: string): AdminPageInfo | null {
+  if (pathname === "/admin-menu") return { title: "管理者メニュー", icon: "🏠", parent: null };
+  const sub = SUB_PAGES.find((x) => startsWithPath(pathname, x.prefix));
+  if (sub) {
+    const p = ALL_ITEMS.find((i) => i.path === sub.parent);
+    return {
+      title: sub.title,
+      icon: p?.icon ?? "",
+      parent: p ? { label: p.label, path: p.path } : null,
+    };
+  }
+  const item = ALL_ITEMS.find((i) => startsWithPath(pathname, i.path));
+  return item ? { title: item.label, icon: item.icon, parent: null } : null;
+}
+
+// ドロワーで「いまのページ」を光らせる判定（詳細ページは親メニューを光らせる）
+export function isAdminNavCurrent(pathname: string, itemPath: string): boolean {
+  if (startsWithPath(pathname, itemPath)) return true;
+  const sub = SUB_PAGES.find((x) => startsWithPath(pathname, x.prefix));
+  return !!sub && sub.parent === itemPath;
+}

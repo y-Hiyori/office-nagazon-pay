@@ -11,7 +11,6 @@ function AdminAdd() {
   const [productId, setProductId] = useState("");
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
-  const [originalPrice, setOriginalPrice] = useState("");
   const [stock, setStock] = useState("");
   const [memberPrice, setMemberPrice] = useState("");
   const [earnPoints, setEarnPoints] = useState("");
@@ -46,7 +45,6 @@ function AdminAdd() {
 
     const idNum = Number(productId);
     const priceNum = Number(price);
-    const originalPriceNum = originalPrice.trim() === "" ? null : Number(originalPrice);
     const stockNum = Number(stock);
 
     if (!Number.isInteger(idNum) || idNum <= 0) {
@@ -62,24 +60,6 @@ function AdminAdd() {
       await appDialog.alert({
         title: "入力エラー",
         message: "価格と在庫は数値で入力してください",
-      });
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (originalPrice.trim() !== "" && (originalPriceNum == null || Number.isNaN(originalPriceNum))) {
-      await appDialog.alert({
-        title: "入力エラー",
-        message: "通常価格は数値で入力してください",
-      });
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (originalPriceNum != null && originalPriceNum <= priceNum) {
-      await appDialog.alert({
-        title: "入力エラー",
-        message: "通常価格は販売価格より大きい金額を入力してください",
       });
       setIsSubmitting(false);
       return;
@@ -171,8 +151,6 @@ function AdminAdd() {
       shipping_lead_unit: isShipping ? shippingLeadUnit : "business_days",
     };
 
-    if (originalPriceNum != null) payload.original_price = originalPriceNum;
-
     const { error } = await supabase.from("products").insert(payload);
 
     if (error) {
@@ -259,13 +237,6 @@ function AdminAdd() {
 
       <input
         type="number"
-        placeholder="通常価格（SALE表示する時だけ）"
-        value={originalPrice}
-        onChange={(e) => setOriginalPrice(e.target.value)}
-      />
-
-      <input
-        type="number"
         placeholder="在庫数"
         value={stock}
         onChange={(e) => setStock(e.target.value)}
@@ -273,7 +244,7 @@ function AdminAdd() {
 
       <input
         type="number"
-        placeholder="会員価格（ログイン時の価格・未入力なら通常価格）"
+        placeholder="会員価格（ログイン時の価格・未入力なら販売価格）"
         value={memberPrice}
         onChange={(e) => setMemberPrice(e.target.value)}
       />

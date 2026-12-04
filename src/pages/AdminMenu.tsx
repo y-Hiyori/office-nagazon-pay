@@ -1,11 +1,19 @@
 import { useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import { ADMIN_NAV } from "../lib/adminNav";
 import "./AdminMenu.css";
 
 function AdminMenu() {
   const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const query = q.trim().toLowerCase();
+  const groups = ADMIN_NAV.map((g) => ({
+    ...g,
+    items: query
+      ? g.items.filter((it) => (it.label + it.desc + g.title).toLowerCase().includes(query))
+      : g.items,
+  })).filter((g) => g.items.length > 0);
 
   useEffect(() => {
     document.body.classList.add("adminmenu-whitebg");
@@ -20,7 +28,19 @@ function AdminMenu() {
         <div className="admin-menu-container">
           <h2 className="admin-menu-title">管理者メニュー</h2>
 
-          {ADMIN_NAV.map((g) => (
+          <div className="admin-menu-search">
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="やりたいことで探す（例：クーポン、在庫、返金）"
+              aria-label="メニューを検索"
+            />
+          </div>
+
+          {groups.length === 0 && <p className="admin-menu-noresult">「{q}」に合うメニューはありません</p>}
+
+          {groups.map((g) => (
             <section className="admin-menu-group" key={g.title}>
               <h3 className="admin-menu-group-title">
                 {g.title}
