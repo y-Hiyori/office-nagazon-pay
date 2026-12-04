@@ -6,6 +6,7 @@ import { appDialog } from "../lib/appDialog";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 import Loading from "../components/Loading";
+import LoginMethods from "../components/LoginMethods";
 
 type ProfileRow = {
   id: string;
@@ -242,7 +243,7 @@ export default function AccountEdit() {
               <p className="account-edit-eyebrow">ACCOUNT SETTINGS</p>
               <h1 className="acc-edit-title">アカウント編集</h1>
               <p className="account-edit-lead">
-                お名前とメールアドレスを更新できます。内容を保存するとアカウント画面へ戻ります。
+                お名前・メールアドレスの変更と、Google ログインの連携ができます。
               </p>
             </div>
 
@@ -290,6 +291,8 @@ export default function AccountEdit() {
                 >
                   {saving ? <><span className="btn-spinner" />保存中...</> : hasChanges ? "変更を保存する" : "変更はありません"}
                 </button>
+
+                <LoginMethods />
               </>
             )}
           </div>

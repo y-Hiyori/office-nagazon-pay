@@ -6,6 +6,8 @@ import "./Login.css";
 
 // ✅ 追加：アプリ内ダイアログ
 import { appDialog } from "../lib/appDialog";
+import GoogleButton, { OrDivider } from "../components/GoogleButton";
+import { signInWithGoogle } from "../lib/googleAuth";
 
 function Login() {
   const navigate = useNavigate();
@@ -13,6 +15,19 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false); // ★ 連打防止フラグ
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  const handleGoogle = async () => {
+    if (googleBusy || loggingIn) return;
+    setError("");
+    setGoogleBusy(true);
+    const err = await signInWithGoogle();
+    // 成功時は Google の画面へ移動するので、ここに戻るのは失敗時だけ
+    if (err) {
+      setError(err);
+      setGoogleBusy(false);
+    }
+  };
 
   const handleLogin = async () => {
     if (loggingIn) return; // すでにログイン処理中なら何もしない
@@ -60,6 +75,10 @@ function Login() {
       </button>
 
       <h1 className="login-title">ログイン</h1>
+
+      <GoogleButton onClick={handleGoogle} busy={googleBusy} disabled={loggingIn} />
+
+      <OrDivider />
 
       <input
         type="email"

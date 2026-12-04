@@ -1,0 +1,98 @@
+/* src/components/LoginMethods.css — アカウント編集「ログイン方法」 */
+
+.lm {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+.lm-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1d1d1f;
+  letter-spacing: 0.04em;
+}
+.lm-lead {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #6e6e73;
+}
+.lm-state { margin: 0; font-size: 13px; color: #6e6e73; }
+
+.lm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.lm-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #fafafa;
+}
+.lm-item + .lm-item { border-top: 1px solid rgba(15, 23, 42, 0.06); }
+
+.lm-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 15px;
+}
+.lm-icon-g { font-weight: 800; color: #4285f4; font-family: Arial, sans-serif; }
+
+.lm-body { flex: 1; min-width: 0; }
+.lm-name { font-size: 13.5px; font-weight: 700; color: #1d1d1f; }
+.lm-sub { margin-top: 1px; font-size: 12px; color: #6e6e73; overflow-wrap: anywhere; }
+
+.lm-badge {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.06);
+  color: #6e6e73;
+  white-space: nowrap;
+}
+.lm-badge.is-on { background: #e8f5ec; color: #1e7b3c; }
+
+.lm-action { margin-top: 14px; }
+
+.lm-unlink {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  border-radius: 12px;
+  background: #fff;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lm-unlink:hover:not(:disabled) { background: #fef2f2; }
+.lm-unlink:disabled { opacity: 0.6; cursor: default; }
+
+.lm-note { margin: 0; font-size: 12px; color: #6e6e73; line-height: 1.6; }
+
+.lm-error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f7ecef;
+  color: #8b1e3f;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.6;
+}
