@@ -10,6 +10,7 @@ import ProductDetail from "./pages/ProductDetail";
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
 import Contact from "./pages/Contact";
+import Survey from "./pages/Survey";
 import HowTo from "./pages/HowTo";
 import Tokushoho from "./pages/Tokushoho";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
@@ -96,6 +97,7 @@ const router = createBrowserRouter([
       { path: "cart", element: <CartPage /> },
       { path: "how-to", element: <HowTo /> },
       { path: "contact", element: <Contact /> },
+      { path: "survey", element: <Survey /> },
       { path: "tokushoho", element: <Tokushoho /> },
       { path: "privacy", element: <PrivacyPolicy /> },
       { path: "terms", element: <Terms /> },
