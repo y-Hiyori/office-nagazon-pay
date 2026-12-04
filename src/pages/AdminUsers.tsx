@@ -11,12 +11,22 @@ type Profile = {
   name: string | null;
   email: string | null;
   is_admin: boolean | null;
+  created_at?: string | null;
+};
+
+const formatJoined = (iso?: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" });
 };
 
 function AdminUsers() {
   const navigate = useNavigate();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
+  // ✅ 名前・メールで絞り込み
+  const [q, setQ] = useState("");
   // ✅ 複数選んでお知らせを送る
   const [selectMode, setSelectMode] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -80,6 +90,18 @@ function AdminUsers() {
     const bName = b.name || "";
     return aName.localeCompare(bName, "ja");
   });
+  const kw = q.trim().toLowerCase();
+  const shown = kw
+    ? sorted.filter((u) => `${u.name ?? ""} ${u.email ?? ""}`.toLowerCase().includes(kw))
+    : sorted;
+  const allShownPicked = shown.length > 0 && shown.every((u) => picked.has(u.id));
+  const toggleAllShown = () =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (allShownPicked) shown.forEach((u) => next.delete(u.id));
+      else shown.forEach((u) => next.add(u.id));
+      return next;
+    });
 
   return (
     <>
@@ -87,9 +109,10 @@ function AdminUsers() {
 
       <div className="admin-users-page" style={{ paddingTop: 80 }}>
         <div className="admin-users-titlebar">
-          <h2 style={{ margin: "6px 0 12px", fontSize: 21, fontWeight: 800 }}>
-            アカウント管理
-          </h2>
+          <div>
+            <h2 className="admin-users-title">アカウント管理</h2>
+            <p className="admin-users-lead">会員をタップすると、ポイント・購入履歴・権限の確認ができます。</p>
+          </div>
           <button
             type="button"
             className={`admin-users-select-toggle ${selectMode ? "on" : ""}`}
@@ -102,11 +125,32 @@ function AdminUsers() {
           </button>
         </div>
 
+        <div className="admin-users-tools">
+          <input
+            className="admin-users-search"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="🔍 名前・メールで検索"
+            aria-label="会員を検索"
+          />
+          <span className="admin-users-count">
+            {kw ? `${shown.length} / ${sorted.length}人` : `全${sorted.length}人`}
+          </span>
+          {selectMode && shown.length > 0 ? (
+            <button type="button" className="admin-users-pickall" onClick={toggleAllShown}>
+              {allShownPicked ? "表示中の選択を外す" : `表示中の${shown.length}人を選ぶ`}
+            </button>
+          ) : null}
+        </div>
+
         <div className="admin-users-list">
           {sorted.length === 0 ? (
             <p>登録されているアカウントがありません。</p>
+          ) : shown.length === 0 ? (
+            <p className="admin-users-empty">「{q}」に合う会員はいません。</p>
           ) : (
-            sorted.map((u) => {
+            shown.map((u) => {
               const isAdmin = !!u.is_admin;
 
               return (
@@ -132,11 +176,14 @@ function AdminUsers() {
                   </div>
 
                   <div className="admin-users-info">
-                    <p className="admin-users-name">{u.name || "(名前なし)"}</p>
-
-                    {isAdmin && (
-                      <span className="admin-users-role-badge">管理者</span>
-                    )}
+                    <p className="admin-users-name">
+                      {u.name || "(名前なし)"}
+                      {isAdmin && <span className="admin-users-role-badge">管理者</span>}
+                    </p>
+                    <p className="admin-users-sub">
+                      {u.email || "メール未登録"}
+                      {formatJoined(u.created_at) ? ` ・ 登録 ${formatJoined(u.created_at)}` : ""}
+                    </p>
                   </div>
 
                   {!selectMode ? <div className="admin-users-arrow">＞</div> : null}

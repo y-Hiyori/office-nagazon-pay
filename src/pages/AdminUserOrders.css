@@ -13,9 +13,9 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(1100px 500px at 20% -10%, rgba(99,102,241,0.14), transparent 60%),
-    radial-gradient(900px 500px at 90% 0%, rgba(59,130,246,0.12), transparent 55%),
-    linear-gradient(180deg, #f6f8ff, #eef2ff);
+    radial-gradient(1100px 500px at 20% -10%, rgba(139, 30, 63, 0.04), transparent 60%),
+    radial-gradient(900px 500px at 90% 0%, rgba(139, 30, 63, 0.04), transparent 55%),
+    linear-gradient(180deg, #f8f7f8, #f3f1f2);
 }
 
 /* 中央寄せ & AdminHeader分の余白 */
@@ -115,10 +115,10 @@
 }
 
 .admin-orders-search-input:focus{
-  border-color: rgba(99,102,241,0.45);
+  border-color: rgba(139, 30, 63,0.45);
   box-shadow:
     0 18px 45px rgba(15, 23, 42, 0.14),
-    0 0 0 4px rgba(99,102,241,0.18);
+    0 0 0 4px rgba(139, 30, 63,0.18);
 }
 
 .admin-orders-search-clear{
@@ -190,7 +190,7 @@
   outline: none;
 }
 .admin-orders-card:focus-visible{
-  outline: 3px solid rgba(99,102,241,0.35);
+  outline: 3px solid rgba(139, 30, 63,0.35);
   outline-offset: 2px;
 }
 

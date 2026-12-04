@@ -79,7 +79,10 @@ export default function AdminNotices() {
       <AdminHeader />
       <div className="an-page" style={{ paddingTop: 80 }}>
         <div className="an-head">
-          <h2 className="an-title">お知らせ管理</h2>
+          <div>
+            <h2 className="an-title">お知らせ管理</h2>
+            <p className="an-lead">ホーム画面に全員向けに出すお知らせです。タイトルをタップすると編集できます。</p>
+          </div>
 
           <div className="an-actions">
             <div className="an-chip">表示中：{visibleCount}</div>

@@ -162,7 +162,7 @@
 .ac-pill.running { background: #059669; color: #fff; }
 .ac-pill.wait { background: #f59e0b; color: #fff; }
 .ac-pill.stopped { background: #e2e8f0; color: #475569; }
-.ac-tag {
+.admin-coupons-page .ac-tag {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--ac-wine-soft);
@@ -171,7 +171,7 @@
   font-weight: 900;
   white-space: nowrap;
 }
-.ac-tag.is-soft { background: #f1f5f9; color: #475569; }
+.admin-coupons-page .ac-tag.is-soft { background: #f1f5f9; color: #475569; }
 
 .ac-discount {
   margin-top: 10px;
@@ -263,4 +263,4 @@
 }
 
 /* ✅ アンケート回答で自動発行されたクーポン */
-.ac-tag.is-survey { background: #eff6ff; color: #1d4ed8; border-color: rgba(29, 78, 216, 0.2); }
+.admin-coupons-page .ac-tag.is-survey { background: #eff6ff; color: #1d4ed8; border-color: rgba(29, 78, 216, 0.2); }

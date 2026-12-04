@@ -66,8 +66,8 @@
 .gi-badge {
   padding: 2px 9px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: #fdf2f5;
+  color: #8b1e3f;
   font-size: 10.5px;
   font-weight: 900;
 }
@@ -103,3 +103,22 @@
   font-size: 10.5px;
   font-weight: 900;
 }
+
+/* v52：ボタンの基本スタイル（以前は別ページのCSSから借りていたので、このページ内に持つ） */
+.admin-guest-page .btn {
+  width: auto;
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  cursor: pointer;
+}
+.admin-guest-page .btn:hover { background: #fdf2f5; border-color: rgba(139, 30, 63, 0.3); color: #8b1e3f; }
+.admin-guest-page .btn:disabled { opacity: 0.5; cursor: default; }
+.admin-guest-filter .input { background: #fff; }
+.admin-guest-filter .input:focus { border-color: rgba(139, 30, 63, 0.45); box-shadow: 0 0 0 3px rgba(139, 30, 63, 0.12); outline: none; }

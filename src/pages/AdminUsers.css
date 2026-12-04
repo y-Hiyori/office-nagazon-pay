@@ -248,3 +248,38 @@
 .admin-users-sendbar button:disabled {
   opacity: 0.45;
 }
+
+/* v52：見出し・検索・件数・メール表示 */
+.admin-users-page { max-width: 720px; }
+.admin-users-titlebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.admin-users-title { margin: 6px 0 4px; font-size: 22px; font-weight: 900; }
+.admin-users-lead { margin: 0 0 12px; font-size: 12.5px; color: #64748b; }
+.admin-users-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.admin-users-search {
+  flex: 1 1 240px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 14px;
+  font-family: inherit;
+}
+.admin-users-search:focus { outline: none; border-color: rgba(139, 30, 63, 0.45); box-shadow: 0 0 0 3px rgba(139, 30, 63, 0.12); }
+.admin-users-count { font-size: 12.5px; font-weight: 700; color: #64748b; white-space: nowrap; }
+.admin-users-pickall {
+  width: auto;
+  padding: 0 14px;
+  border: 1px solid rgba(139, 30, 63, 0.3);
+  border-radius: 999px;
+  background: #fff;
+  color: #8b1e3f;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+.admin-users-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-users-sub { margin: 2px 0 0; font-size: 11.5px; color: #64748b; overflow-wrap: anywhere; }
+.admin-users-empty { padding: 24px 0; text-align: center; color: #64748b; font-size: 13px; }

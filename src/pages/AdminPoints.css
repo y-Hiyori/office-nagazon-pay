@@ -20,11 +20,11 @@
   padding: 10px 12px;
   border: 1px solid rgba(15,23,42,0.12);
   border-radius: 12px;
-  background: rgba(99,102,241,0.08);
+  background: rgba(139, 30, 63,0.08);
   font-weight: 800;
 }
 
-.ap-card{
+.apt-card{
   border: 1px solid rgba(15,23,42,0.10);
   border-radius: 16px;
   padding: 14px;
@@ -32,13 +32,13 @@
   box-shadow: 0 10px 20px rgba(15,23,42,0.08);
 }
 
-.ap-card-title{
+.apt-card-title{
   margin: 0 0 10px;
   font-size: 16px;
   font-weight: 900;
 }
 
-.ap-row{
+.apt-row{
   display: grid;
   grid-template-columns: 170px 1fr;
   gap: 10px;
@@ -46,14 +46,14 @@
   margin: 10px 0;
 }
 
-.ap-label{
+.apt-label{
   font-weight: 800;
   font-size: 13px;
   opacity: 0.85;
   padding-top: 10px;
 }
 
-.ap-input{
+.apt-input{
   height: 44px;
   width: 100%;
   box-sizing: border-box;
@@ -63,33 +63,33 @@
   font-weight: 800;
 }
 
-.ap-hint{
+.apt-hint{
   font-size: 12px;
   opacity: 0.7;
   margin-top: 6px;
 }
 
-.ap-btn{
+.apt-btn{
   width: 100%;
   height: 46px;
   border-radius: 12px;
   border: none;
-  background: rgba(79,70,229,0.92);
+  background: rgba(139, 30, 63,0.92);
   color: #fff;
   font-weight: 900;
   cursor: pointer;
 }
 
-.ap-btn:disabled{
+.apt-btn:disabled{
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.ap-btn-sub{
+.apt-btn-sub{
   background: rgba(15,23,42,0.82);
 }
 
-.ap-search{
+.apt-search{
   display: grid;
   grid-template-columns: 1fr 110px;
   gap: 10px;
@@ -97,13 +97,13 @@
   margin-bottom: 10px;
 }
 
-.ap-list{
+.apt-list{
   display: grid;
   gap: 8px;
   margin-bottom: 10px;
 }
 
-.ap-user{
+.apt-user{
   text-align: left;
   padding: 10px 12px;
   border-radius: 12px;
@@ -113,49 +113,49 @@
   width: 100%;
 }
 
-.ap-user.active{
-  border-color: rgba(79,70,229,0.6);
-  background: rgba(99,102,241,0.08);
+.apt-user.active{
+  border-color: rgba(139, 30, 63,0.6);
+  background: rgba(139, 30, 63,0.08);
 }
 
-.ap-user-name{
+.apt-user-name{
   font-weight: 900;
 }
 
-.ap-user-email{
+.apt-user-email{
   margin-top: 2px;
   font-size: 12px;
   opacity: 0.75;
 }
 
-.ap-selected{
+.apt-selected{
   margin: 6px 0 6px;
   font-weight: 800;
 }
 
-.ap-wallet{
+.apt-wallet{
   margin: 0 0 10px;
   font-weight: 800;
 }
 
 /* ✅ 選択した行の直下に出るフォーム */
-.ap-inline-form{
+.apt-inline-form{
   margin-top: 10px;
   padding: 12px;
   border-radius: 14px;
   border: 1px solid rgba(15,23,42,0.10);
-  background: rgba(99,102,241,0.06);
+  background: rgba(139, 30, 63,0.06);
 }
 
 /* ✅ スマホ崩れ対策 */
 @media (max-width: 640px){
-  .ap-row{
+  .apt-row{
     grid-template-columns: 1fr;
   }
-  .ap-label{
+  .apt-label{
     padding-top: 0;
   }
-  .ap-search{
+  .apt-search{
     grid-template-columns: 1fr;
   }
 }
