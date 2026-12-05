@@ -1,0 +1,113 @@
+/* src/components/ProductDescriptionEditor.css — 管理画面：商品説明の入力 */
+
+.pde {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pde-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1d1d1f;
+}
+
+.pde-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #6e6e73;
+}
+
+.pde-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 160px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #1d1d1f;
+  resize: vertical;
+  outline: none;
+}
+.pde-textarea:focus {
+  border-color: #8b1e3f;
+  box-shadow: 0 0 0 3px rgba(139, 30, 63, 0.16);
+}
+.pde-textarea.is-error {
+  border-color: #c0362c;
+}
+
+.pde-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pde-count {
+  font-size: 12px;
+  color: #6e6e73;
+  font-feature-settings: "tnum" 1;
+}
+.pde-count.is-error {
+  color: #c0362c;
+  font-weight: 700;
+}
+
+.pde-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pde-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.pde-btn-main {
+  border: none;
+  background: #8b1e3f;
+  color: #fff;
+}
+.pde-btn-main:hover:not(:disabled) {
+  background: #75182f;
+}
+.pde-btn-main:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pde-btn-sub {
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: #fff;
+  color: #1d1d1f;
+}
+.pde-btn:focus-visible {
+  outline: 3px solid rgba(139, 30, 63, 0.35);
+  outline-offset: 2px;
+}
+
+.pde-msg {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6e6e73;
+}
+.pde-msg.is-ok {
+  color: #15803d;
+}
+.pde-msg.is-error {
+  color: #c0362c;
+}
