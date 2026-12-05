@@ -27,6 +27,7 @@ import {
   isSaleLive,
   setProductSale,
   setProductSaleActive,
+  setProductSaleCouponAllowed,
   type ExpiryStatus,
 } from "../lib/lots";
 import { appDialog } from "../lib/appDialog";
@@ -59,6 +60,7 @@ type ProductRow = {
   sale_starts_at?: string | null;
   sale_ends_at?: string | null;
   sale_active?: boolean | null;
+  sale_coupon_allowed?: boolean | null;
   member_price?: number | null;
   cost?: number | null;
   earn_points?: number | null;
@@ -327,6 +329,7 @@ function AdminPage() {
 
   // セール
   const [saleReady, setSaleReady] = useState(true);
+  const [saleCouponReady, setSaleCouponReady] = useState(true);
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleDraft, setSaleDraft] = useState<{
     price: string;
@@ -367,8 +370,17 @@ function AdminPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let pRes: any = await supabase
       .from("products_admin")
-      .select(`${baseCols},sale_price,sale_qty,sale_remaining`)
+      .select(`${baseCols},sale_coupon_allowed`)
       .order("id", { ascending: true });
+
+    // v57 SQL 未実行（sale_coupon_allowed 列なし）でも画面を出す
+    setSaleCouponReady(!pRes.error);
+    if (pRes.error) {
+      pRes = await supabase
+        .from("products_admin")
+        .select(`${baseCols},sale_price,sale_qty,sale_remaining`)
+        .order("id", { ascending: true });
+    }
 
     if (pRes.error) {
       setSaleReady(false);
@@ -1082,6 +1094,29 @@ function AdminPage() {
       }
       setMsg(next ? "セールの反映を再開しました" : "セールの反映を一時停止しました");
       await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // v57：セール中もクーポン割引を使えるか（商品ごと）
+  const toggleSaleCoupon = async (p: ProductRow, allowed: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await setProductSaleCouponAllowed(p.id, allowed);
+      if (!res.ok) {
+        setMsg("クーポン設定の保存に失敗しました: " + res.error);
+        return;
+      }
+      setProducts((list) =>
+        list.map((x) => (x.id === p.id ? { ...x, sale_coupon_allowed: allowed } : x))
+      );
+      setMsg(
+        allowed
+          ? `「${p.name ?? p.id}」はセール中もクーポン割引を使えるようにしました`
+          : `「${p.name ?? p.id}」はセール価格の分にクーポン割引を使えないようにしました`
+      );
     } finally {
       setBusy(false);
     }
@@ -1986,6 +2021,27 @@ function AdminPage() {
                     >
                       {saleOpen ? "閉じる" : "セールを設定する"}
                     </button>
+                  )}
+
+                  {saleCouponReady ? (
+                    <div className="ap-sale-coupon">
+                      <label className="ap-sale-toggle">
+                        <input
+                          type="checkbox"
+                          checked={openRow.p.sale_coupon_allowed !== false}
+                          disabled={busy}
+                          onChange={(e) => toggleSaleCoupon(openRow.p, e.target.checked)}
+                        />
+                        <span>セール中もクーポン割引を使えるようにする</span>
+                      </label>
+                      <p className="ap-hint">
+                        オフにすると、セール価格で買う分にはクーポン割引がかかりません（セール個数を超えて通常価格になる分には使えます）。変更はすぐ保存されます。
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="ap-hint">
+                      「セール中もクーポンを使えるか」の設定を使うには、Supabase で SQL（supabase_v57_sale_coupon_allowed.sql）を実行してください。
+                    </p>
                   )}
 
                   {saleOpen && (

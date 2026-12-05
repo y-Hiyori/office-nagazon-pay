@@ -1904,6 +1904,33 @@
   color: #0f172a;
 }
 
+/* v57：セール中もクーポンを使えるか */
+.ap-sale-coupon {
+  margin-top: 12px;
+}
+.ap-sale-coupon .ap-sale-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  background: #f8fafc;
+  cursor: pointer;
+}
+.ap-sale-coupon .ap-sale-toggle input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  accent-color: #8b1e3f;
+}
+.ap-sale-coupon .ap-sale-toggle span {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
 @media (min-width: 620px) {
   .ap-sale-form .ap-primary {
     grid-column: 1 / -1;

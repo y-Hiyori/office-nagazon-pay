@@ -75,6 +75,7 @@ type ProductRow = {
   sale_active: boolean | null;
   sale_starts_at: string | null;
   sale_ends_at: string | null;
+  sale_coupon_allowed?: boolean | null;
   stock: number | null;
   is_visible: boolean | null;
   max_per_order: number | null;
@@ -96,6 +97,7 @@ type Priced = {
   normalQty: number;
   saleMode: string | null;
   lineTotal: number;
+  couponBase: number; // v57：クーポン割引の対象になる金額
 };
 
 serve(async (req: Request) => {
@@ -148,12 +150,19 @@ serve(async (req: Request) => {
 
     // ---------- 1) 商品価格・セールをサーバー側で確定 ----------
     const ids = Array.from(new Set(items.map((it) => it.productId)));
-    const { data: prodRows, error: pErr } = await sb
+    const prodCols =
+      "id,name,price,member_price,sale_price,sale_qty,sale_remaining,sale_mode,sale_active,sale_starts_at,sale_ends_at,stock,is_visible,max_per_order";
+    let { data: prodRows, error: pErr } = await sb
       .from("products")
-      .select(
-        "id,name,price,member_price,sale_price,sale_qty,sale_remaining,sale_mode,sale_active,sale_starts_at,sale_ends_at,stock,is_visible,max_per_order"
-      )
+      .select(`${prodCols},sale_coupon_allowed`)
       .in("id", ids);
+
+    // v57 SQL 未適用（sale_coupon_allowed 列なし）の環境では列なしで読み直す
+    if (pErr) {
+      const retry = await sb.from("products").select(prodCols).in("id", ids);
+      prodRows = retry.data as unknown as typeof prodRows;
+      pErr = retry.error;
+    }
 
     if (pErr) throw pErr;
 
@@ -196,6 +205,8 @@ serve(async (req: Request) => {
       const saleUnits = salePrice != null ? Math.min(qty, saleLimit) : 0;
       const normalQty = qty - saleUnits;
       const lineTotal = saleUnits * (salePrice ?? 0) + normalQty * normalPrice;
+      // v57：セール中クーポン不可なら、セール価格の分はクーポン割引の対象外
+      const couponBase = p.sale_coupon_allowed === false ? normalQty * normalPrice : lineTotal;
 
       subtotal += lineTotal;
       priced.push({
@@ -208,6 +219,7 @@ serve(async (req: Request) => {
         normalQty,
         saleMode: saleUnits > 0 ? mode : null,
         lineTotal,
+        couponBase,
       });
     }
 
@@ -263,16 +275,23 @@ serve(async (req: Request) => {
 
       // 対象商品が決まっている場合は、その商品の小計にだけ適用
       let base = subtotal;
+      let targetItems = priced;
       if (String(c.target_scope || "all") === "products") {
         const { data: tgt } = await sb
           .from("coupon_products")
           .select("product_id")
           .eq("code", coupon);
         const targetIds = new Set((tgt || []).map((t: { product_id: number }) => Number(t.product_id)));
-        base = priced
-          .filter((it) => targetIds.has(it.productId))
-          .reduce((sum, it) => sum + it.lineTotal, 0);
+        targetItems = priced.filter((it) => targetIds.has(it.productId));
+        base = targetItems.reduce((sum, it) => sum + it.lineTotal, 0);
         if (base <= 0) return json({ ok: false, error: "coupon target items not in cart" });
+      }
+
+      // v57：セール中クーポン不可の商品は、セール価格の分を割引の計算から除く
+      const saleExcluded = targetItems.reduce((sum, it) => sum + Math.max(0, it.lineTotal - it.couponBase), 0);
+      if (saleExcluded > 0) {
+        base = Math.max(0, base - saleExcluded);
+        if (base <= 0) return json({ ok: false, error: "coupon not allowed for sale items" });
       }
 
       const v = yen(c.discount_value);

@@ -12,7 +12,28 @@ export type SaleLot = {
   remaining: number; // total は残り個数／per_order は在庫数
   sale_starts_at?: string | null;
   sale_ends_at?: string | null;
+  // v57：セール価格の分にもクーポン割引をかけるか（列が無い環境では true 扱い）
+  coupon_allowed: boolean;
 };
+
+/** v57：セール中もクーポン対象か（列が無い・null の場合は今までどおり true） */
+export function saleCouponAllowedOf(p: { sale_coupon_allowed?: boolean | null } | null | undefined): boolean {
+  return p?.sale_coupon_allowed !== false;
+}
+
+/**
+ * v57：クーポン割引の計算に使う金額（行の合計からクーポン対象外のセール分を除いた額）
+ *   セール中クーポン不可の商品は「セール価格 × セール適用個数」を除く
+ */
+export function couponBaseOf(x: {
+  lineTotal: number;
+  saleQty: number;
+  salePrice: number;
+  sale?: { coupon_allowed?: boolean } | null;
+}): number {
+  if (!x.sale || x.sale.coupon_allowed !== false || x.saleQty <= 0) return x.lineTotal;
+  return Math.max(0, x.lineTotal - x.saleQty * x.salePrice);
+}
 
 // セールの適用期間・反映オンオフを判定する
 export function isSaleLive(
@@ -51,7 +72,8 @@ export async function fetchSaleLots(): Promise<Map<number, SaleLot>> {
     sq: number,
     rem: number,
     startsAt?: string | null,
-    endsAt?: string | null
+    endsAt?: string | null,
+    couponAllowed: boolean = true
   ) => {
     if (!Number.isFinite(id) || rem <= 0) return;
     map.set(id, {
@@ -62,15 +84,25 @@ export async function fetchSaleLots(): Promise<Map<number, SaleLot>> {
       remaining: Math.max(0, Math.floor(rem || 0)),
       sale_starts_at: startsAt ?? null,
       sale_ends_at: endsAt ?? null,
+      coupon_allowed: couponAllowed,
     });
   };
 
   try {
     // ---------- ① products から直接読む（本線） ----------
-    const direct = await supabase
+    const directCols = "id,sale_price,sale_mode,sale_qty,sale_remaining,stock,sale_active,sale_starts_at,sale_ends_at";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let direct: { data: any[] | null; error: unknown } = await supabase
       .from("products")
-      .select("id,sale_price,sale_mode,sale_qty,sale_remaining,stock,sale_active,sale_starts_at,sale_ends_at")
+      .select(`${directCols},sale_coupon_allowed`)
       .not("sale_price", "is", null);
+    // v57 SQL 未実行（sale_coupon_allowed 列が無い）環境では列なしで読み直す
+    if (direct.error) {
+      direct = await supabase
+        .from("products")
+        .select(directCols)
+        .not("sale_price", "is", null);
+    }
 
     if (!direct.error) {
       for (const r of ((direct.data ?? []) as any[])) {
@@ -88,7 +120,8 @@ export async function fetchSaleLots(): Promise<Map<number, SaleLot>> {
           sq,
           mode === "per_order" ? stock : remTotal,
           r?.sale_starts_at ?? null,
-          r?.sale_ends_at ?? null
+          r?.sale_ends_at ?? null,
+          saleCouponAllowedOf(r)
         );
       }
       return map;
@@ -279,6 +312,19 @@ export function saleRemainingOf(p: any): number {
 /** いまセール中か */
 export function isOnSale(p: any): boolean {
   return isSaleLive(p) && salePriceOf(p) != null && saleRemainingOf(p) > 0;
+}
+
+/** v57：セール中もクーポン割引を使えるかを切り替える（管理者のみ） */
+export async function setProductSaleCouponAllowed(
+  productId: number,
+  allowed: boolean
+): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase
+    .from("products")
+    .update({ sale_coupon_allowed: allowed })
+    .eq("id", productId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 /** セールの反映オンオフだけ切り替える（売り切れ数を維持） */
