@@ -50,24 +50,6 @@ type OrderItemRow = {
   } | null;
 };
 
-// ✅ Vite: フォルダ内pngをまとめてURL化（eager）
-const LOCAL_PRODUCT_IMAGES = import.meta.glob(
-  "../data/商品画像/*.{png,jpg,jpeg,webp,avif}",
-  {
-    eager: true,
-    import: "default",
-  }
-) as Record<string, string>;
-
-const getLocalImageUrlByProductName = (productName?: string | null) => {
-  const name = String(productName || "").trim();
-  if (!name) return null;
-
-  // 例: "../data/商品画像/抹茶モンブラン.png" の末尾一致で探す
-  const key = Object.keys(LOCAL_PRODUCT_IMAGES).find((k) => k.endsWith(`/${name}.png`));
-  return key ? LOCAL_PRODUCT_IMAGES[key] : null;
-};
-
 function OrdersList() {
   const navigate = useNavigate();
 
@@ -197,13 +179,12 @@ function OrdersList() {
       await ensureProductImageUrls();
       const rawItems = (itemsData || []) as OrderItemRow[];
 
-      // 4) ローカル画像URLを埋め込む（products列は触らない）
+      // 4) 商品画像（Storage）のURLを埋め込む（products列は触らない）
       const fixedItems: OrderItemRow[] = rawItems.map((it) => {
         const byId = it.product_id != null ? findProductImage(Number(it.product_id)) : undefined;
-        const byName = getLocalImageUrlByProductName(it.product_name);
         return {
           ...it,
-          products: { image_url: byId || byName || null },
+          products: { image_url: byId || null },
         };
       });
 

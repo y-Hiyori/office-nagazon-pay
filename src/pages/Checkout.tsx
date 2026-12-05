@@ -1,5 +1,6 @@
 // src/pages/Checkout.tsx
 import { findProductImage } from "../data/products";
+import { useProductImages } from "../lib/productImages";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -64,6 +65,8 @@ function loadGuestInfo(): GuestInfo {
 }
 
 function Checkout() {
+  // 商品画像（Storage）の読み込みが終わったら再描画する
+  useProductImages();
   const navigate = useNavigate();
   const location = useLocation();
   const cart = useCart();
