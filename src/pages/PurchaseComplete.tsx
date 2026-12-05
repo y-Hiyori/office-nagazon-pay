@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { takeCartCheckout, useCart } from "../context/CartContext";
 import "./PurchaseComplete.css";
 
 type ViewState = "paid" | "pending" | "failed";
@@ -18,6 +19,13 @@ export default function PurchaseComplete() {
   const paidOnArrival = q.get("paid") === "1";
 
   const [view, setView] = useState<ViewState>(paidOnArrival ? "paid" : "pending");
+
+  // ✅ カートから買った注文の支払いが完了したら、カートを空にする
+  const { clearCart, cartReady } = useCart();
+  useEffect(() => {
+    if (view === "paid" && cartReady && takeCartCheckout(orderId)) clearCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, orderId, cartReady]);
   const [earnedPt, setEarnedPt] = useState(0);
   // ✅ 発送商品のお知らせ（決済完了画面に表示）
   const [orderInfo, setOrderInfo] = useState<{ fulfillmentType: string; shippingStatus: string } | null>(null);
