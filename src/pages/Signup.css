@@ -167,3 +167,25 @@
   color: #64748b;
   text-align: center;
 }
+
+/* ===== タップしやすさ・処理中・フォーカス（UX 改善） ===== */
+.signup-back { min-height: 44px; }
+
+.signup-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  font-size: 16px;
+}
+.signup-button:disabled { opacity: 0.6; cursor: default; }
+.signup-button:focus-visible,
+.signup-link:focus-visible {
+  outline: 3px solid rgba(139, 30, 63, 0.35);
+  outline-offset: 3px;
+}
+
+.signup-link { min-height: 50px; font-size: 15px; }
+
+.signup-container .auth-switch { margin: 22px 0 0; }
+.signup-container .signup-link { margin-top: 8px; }

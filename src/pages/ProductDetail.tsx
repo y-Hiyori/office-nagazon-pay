@@ -100,6 +100,8 @@ function ProductDetail() {
         shipping_lead_unit:
           (data as any).shipping_lead_unit === "days" ? "days" : "business_days",
         stock: Number((data as any).stock ?? 0),
+        max_per_order:
+          (data as any).max_per_order != null ? Number((data as any).max_per_order) : null,
         imageData: img,
         created_at: (data as any).created_at ?? null,
         is_visible: (data as any).is_visible ?? true,
@@ -231,6 +233,21 @@ function ProductDetail() {
     navigate(`/products/${variantId}`, { replace: true });
   };
 
+  // ✅ 買えない理由を具体的に（ボタンの下にも表示）
+  const cannotPurchaseReason = isHidden
+    ? "この商品は現在、販売を停止しています。"
+    : isSoldOut
+      ? "この商品は売り切れです。入荷までお待ちください。"
+      : "";
+
+  // ✅ 数量の上限に達した時の案内
+  const qtyLimitText =
+    canPurchase && quantity >= purchaseLimit
+      ? maxPerOrder != null && maxPerOrder <= stockNum
+        ? `1回のお会計で${maxPerOrder}個までです。`
+        : `在庫は残り${stockNum}個です。`
+      : "";
+
   const titleBadge = useMemo(() => {
     if (!product) return null;
     if (isHidden) return { text: "販売停止中", kind: "blocked" as const };
@@ -253,15 +270,19 @@ function ProductDetail() {
   const showCannotPurchase = async () => {
     await appDialog.alert({
       title: "購入できません",
-      message: "現在この商品は購入できません。",
+      message: cannotPurchaseReason || "現在この商品は購入できません。",
     });
   };
 
+  // ✅ 追加後に「次にどうするか」を選べるようにする
   const showAddedToCart = async (name: string, qty: number) => {
-    await appDialog.alert({
+    const goCart = await appDialog.confirm({
       title: "カートに追加しました",
-      message: `「${name}」を${qty}個カートに追加しました`,
+      message: `「${name}」を${qty}個カートに追加しました。\nお会計に進む場合は「カートを見る」を押してください。`,
+      okText: "カートを見る",
+      cancelText: "買い物を続ける",
     });
+    if (goCart) navigate("/cart");
   };
 
   const handleAddToCart = async () => {
@@ -274,7 +295,21 @@ function ProductDetail() {
     const currentQty = existing ? existing.quantity : 0;
     const totalQty = currentQty + quantity;
 
-    if (totalQty > purchaseLimit) return showCannotPurchase();
+    if (totalQty > purchaseLimit) {
+      const left = Math.max(0, purchaseLimit - currentQty);
+      await appDialog.alert({
+        title: "これ以上カートに入れられません",
+        message:
+          `カートにすでに${currentQty}個入っています。` +
+          (maxPerOrder != null && maxPerOrder <= stockNum
+            ? `この商品は1回のお会計で${maxPerOrder}個までです。`
+            : `在庫は残り${stockNum}個です。`) +
+          (left > 0
+            ? `\nあと${left}個まで追加できます。数量を減らしてお試しください。`
+            : "\nカートの数量をご確認ください。"),
+      });
+      return;
+    }
 
     // ✅ カートには通常価格で入れる（セール割引は購入手続きで数量ぶんだけ適用）
     const result = cart.addToCart(
@@ -515,8 +550,8 @@ function ProductDetail() {
       )}
 
       <div className="pdetail-qtyRow">
-        <div className="pdetail-qtyLabel">数量</div>
-        <div className="pdetail-qtyControls">
+        <div className="pdetail-qtyLabel" id="pdetail-qty-label">数量</div>
+        <div className="pdetail-qtyControls" role="group" aria-labelledby="pdetail-qty-label">
           <button
             className="pdetail-qtyBtn"
             onClick={() => handleChangeQty(-1)}
@@ -527,7 +562,11 @@ function ProductDetail() {
             −
           </button>
 
-          <div className="pdetail-qtyValue">{quantity}</div>
+          <div className="pdetail-qtyValue" aria-live="polite" aria-atomic="true">
+            <span className="pdetail-srOnly">数量 </span>
+            {quantity}
+            <span className="pdetail-srOnly">個</span>
+          </div>
 
           <button
             className="pdetail-qtyBtn"
@@ -540,6 +579,12 @@ function ProductDetail() {
           </button>
         </div>
       </div>
+
+      {qtyLimitText && (
+        <div className="pdetail-qtyHint" role="status">
+          これ以上は選べません。{qtyLimitText}
+        </div>
+      )}
 
       <div className="pdetail-subtotalRow">
         <span>合計</span>
@@ -592,7 +637,7 @@ function ProductDetail() {
                   disabled={!canPurchase}
                   type="button"
                 >
-                  すぐに購入
+                  {canPurchase ? `すぐに購入（${quantity}個）` : "購入できません"}
                 </button>
                 <button
                   className="pdetail-btn secondary"
@@ -605,7 +650,15 @@ function ProductDetail() {
               </div>
 
               {!canPurchase && (
-                <div className="pdetail-note">※ 現在この商品は購入できません。</div>
+                <div className="pdetail-unavailable" role="status">
+                  <p>{cannotPurchaseReason || "現在この商品は購入できません。"}</p>
+                  <button type="button" className="pdetail-unavailableBtn" onClick={() => navigate("/products")}>
+                    ほかの商品を見る
+                  </button>
+                </div>
+              )}
+              {canPurchase && (
+                <div className="pdetail-note">「すぐに購入」はこの商品だけをお会計します。ほかの商品とまとめる場合は「カートに入れる」を押してください。</div>
               )}
             </div>
           </aside>
@@ -632,7 +685,7 @@ function ProductDetail() {
       <div className="pdetail-bottomFixed only-mobile">
         <div className="pdetail-bottomInner">
           <div className="pdetail-bottomTotalRow">
-            <div className="pdetail-bottomLabel">合計</div>
+            <div className="pdetail-bottomLabel">合計（{quantity}個）</div>
             <div className="pdetail-bottomValue">¥{formatYen(subtotal)}</div>
           </div>
 
@@ -642,16 +695,18 @@ function ProductDetail() {
               onClick={handleBuyNow}
               disabled={!canPurchase}
               type="button"
+              aria-label={canPurchase ? `${quantity}個をすぐに購入` : "購入できません"}
             >
-              購入
+              {canPurchase ? "すぐに購入" : isSoldOut ? "売り切れ" : "購入不可"}
             </button>
             <button
               className="pdetail-bottomBtn secondary"
               onClick={handleAddToCart}
               disabled={!canPurchase}
               type="button"
+              aria-label={`${quantity}個をカートに入れる`}
             >
-              カート
+              カートに入れる
             </button>
           </div>
         </div>

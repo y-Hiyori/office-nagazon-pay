@@ -939,3 +939,235 @@
   background: #f0fdf4;
   color: #15803d;
 }
+
+/* ======================================================
+   UX 改善：見出し・入力・ボタンの大きさ・案内（スマホ優先）
+====================================================== */
+.checkout-page-wrap {
+  --bottom-bar-space: 112px;
+}
+
+/* 見出しを読みやすく */
+.co-section-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--co-text);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+/* 画面には出さず、読み上げにだけ伝える */
+.co-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 入力欄：iPhone で拡大されない 16px・えんじ色のフォーカス */
+.co-field > label {
+  font-size: 14px;
+}
+.co-input,
+.coupon-input {
+  min-height: 48px;
+  font-size: 16px;
+}
+.coupon-input { height: 48px; }
+.co-input:focus {
+  border-color: var(--co-accent);
+  box-shadow: 0 0 0 3px rgba(139, 30, 63, 0.16);
+}
+.co-field.is-error .co-input {
+  border-color: #c0362c;
+  background: #fffafa;
+}
+.co-help {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.co-help.is-error {
+  color: #c0362c;
+  font-weight: 700;
+}
+.co-help.is-error::before { content: "⚠ "; }
+
+/* 注文者情報のボタン（えんじ色に統一・押しやすい大きさ） */
+.buyer-edit-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  background: #fff;
+  color: var(--co-accent);
+  border: 1.5px solid var(--co-accent);
+  border-radius: 10px;
+}
+.buyer-edit-btn:hover { background: var(--co-accent-soft); opacity: 1; }
+.buyer-edit-actions { gap: 10px; }
+.buyer-save-btn,
+.buyer-cancel-btn {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.buyer-save-btn {
+  background: var(--co-accent);
+  color: #fff;
+}
+.buyer-save-btn:hover { background: #75182f; opacity: 1; }
+
+/* クーポン・ポイント */
+.co-optional-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--co-text-sub);
+}
+.coupon-apply {
+  height: 48px;
+  min-width: 88px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+}
+.coupon-apply:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+.coupon-msg {
+  font-size: 13px;
+  font-weight: 700;
+}
+.coupon-clear {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.co-points-guest {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f4f4f6;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--co-text-sub);
+}
+.co-points-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--co-text-sub);
+}
+.co-points-label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.co-points-row {
+  display: flex;
+  gap: 10px;
+}
+.co-points-msg { margin-top: 10px; }
+.co-points-help {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--co-text-sub);
+}
+
+/* 支払い方法（ラジオボタンとして選べる） */
+.pay-card {
+  min-height: 64px;
+  text-align: left;
+}
+.pay-card:focus-visible,
+.side-pay-btn:focus-visible,
+.checkout-btn:focus-visible,
+.coupon-apply:focus-visible,
+.buyer-edit-btn:focus-visible,
+.buyer-save-btn:focus-visible,
+.buyer-cancel-btn:focus-visible,
+.modal-main-btn:focus-visible,
+.modal-sub-btn:focus-visible {
+  outline: 3px solid rgba(139, 30, 63, 0.35);
+  outline-offset: 2px;
+}
+
+/* 次にすること */
+.co-next-step {
+  margin: 16px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--co-accent);
+  text-align: center;
+}
+.co-next-step--bar {
+  max-width: var(--checkout-max-mobile);
+  margin: 0 auto 8px;
+  font-size: 12.5px;
+}
+
+/* 購入ボタン：大きく、処理中は内容が分かるように */
+.side-pay-btn,
+.checkout-btn {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+}
+.side-pay-btn { margin-top: 10px; }
+.side-pay-btn:disabled,
+.checkout-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+/* NAGAZON PAY ID */
+.pay-modal-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--co-text-sub);
+}
+.store-auth-input {
+  min-height: 50px;
+  font-size: 16px;
+}
+.store-auth-input.is-error {
+  border-color: #c0362c;
+  background: #fffafa;
+}
+.store-auth-error {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #c0362c;
+}
+.modal-main-btn,
+.modal-sub-btn {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.modal-main-btn:disabled,
+.modal-sub-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

@@ -1,75 +1,143 @@
 // src/pages/ForgotPassword.tsx
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import { useNavigate } from "react-router-dom";
 import "./Login.css"; // ログイン画面と同じデザインを流用
-
-// ✅ 追加：アプリ内ダイアログ
-import { appDialog } from "../lib/appDialog";
+import AuthField from "../components/AuthField";
+import { authErrorMessage, isEmailLike } from "../lib/authErrors";
 
 function ForgotPassword() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
+  const [fieldError, setFieldError] = useState("");
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
+  // 送信が終わったら、その場で次の手順を案内する
+  const [sentTo, setSentTo] = useState("");
 
-  const handleSendResetMail = async () => {
-    if (!email) {
-      setError("パスワード再設定メールを送るには、メールアドレスを入力してください。");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
+
+  const handleSendResetMail = async (ev?: FormEvent) => {
+    ev?.preventDefault();
+    if (isSending) return;
+
+    setError("");
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setFieldError("登録したメールアドレスを入力してください。");
+      emailRef.current?.focus();
+      return;
+    }
+    if (!isEmailLike(trimmed)) {
+      setFieldError("メールアドレスの形式が正しくありません（例: taro@example.com）。");
+      emailRef.current?.focus();
       return;
     }
 
-    setError("");
+    setFieldError("");
     setIsSending(true);
 
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
       redirectTo: "https://office-nagazon-pay.vercel.app/reset-password",
     });
 
+    setIsSending(false);
+
     if (error) {
-      setError("パスワード再設定メールの送信に失敗しました: " + error.message);
-      setIsSending(false);
+      setError(authErrorMessage(error.message));
+      window.setTimeout(() => errorRef.current?.focus(), 0);
       return;
     }
 
-    // ✅ alert → アプリ内
-    await appDialog.alert({
-      title: "送信しました",
-      message: "パスワード再設定用のメールを送信しました。メールボックスを確認してください。",
-    });
-
-    // 送信後はログイン画面に戻す（挙動は同じ）
-    navigate("/login");
-    setIsSending(false);
+    setSentTo(trimmed);
+    window.setTimeout(() => successRef.current?.focus(), 0);
   };
 
   return (
     <div className="login-container">
       {/* ← 戻る */}
-      <button className="login-back" onClick={() => navigate("/login")}>
+      <button type="button" className="login-back" onClick={() => navigate("/login")}>
         ← 戻る
       </button>
 
       <h1 className="login-title">パスワード再設定</h1>
 
-      <p style={{ fontSize: 14, marginBottom: 16 }}>
-        登録済みのメールアドレスを入力すると、
-        パスワード再設定用のリンクをメールでお送りします。
-      </p>
+      {sentTo ? (
+        <>
+          <div className="auth-success" role="status" tabIndex={-1} ref={successRef}>
+            <p className="auth-success-title">再設定メールを送りました</p>
+            <p style={{ margin: 0 }}>
+              <b>{sentTo}</b> 宛てに送信しました。次の手順で進めてください。
+            </p>
+            <ol>
+              <li>メールを開き、本文のリンクを押します。</li>
+              <li>開いた画面で新しいパスワードを2回入力します。</li>
+              <li>新しいパスワードでログインします。</li>
+            </ol>
+            <p style={{ margin: "8px 0 0", fontSize: 13 }}>
+              数分たっても届かないときは、迷惑メールフォルダを確認するか、メールアドレスを確かめて送り直してください。
+            </p>
+          </div>
 
-      <input
-        type="email"
-        className="login-input"
-        placeholder="登録済みのメールアドレス"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-      />
+          <button type="button" className="login-button" onClick={() => navigate("/login")}>
+            ログイン画面へ戻る
+          </button>
+          <button
+            type="button"
+            className="login-link"
+            onClick={() => {
+              setSentTo("");
+              window.setTimeout(() => emailRef.current?.focus(), 0);
+            }}
+          >
+            メールアドレスを変えて送り直す
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="auth-lead">
+            登録したメールアドレスを入力して「再設定メールを送る」を押してください。パスワードを変えるためのリンクをメールでお送りします。
+          </p>
 
-      {error && <p className="login-error">{error}</p>}
+          <form className="auth-form" onSubmit={handleSendResetMail} noValidate aria-busy={isSending}>
+            <AuthField
+              ref={emailRef}
+              id="forgot-email"
+              label="登録したメールアドレス"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="taro@example.com"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldError) setFieldError("");
+              }}
+              error={fieldError}
+              disabled={isSending}
+            />
 
-      <button className="login-button" onClick={handleSendResetMail} disabled={isSending}>
-        {isSending ? <><span className="btn-spinner" />送信中...</> : "再設定メールを送信する"}
-      </button>
+            {error && (
+              <div className="auth-alert" role="alert" tabIndex={-1} ref={errorRef}>
+                {error}
+              </div>
+            )}
+
+            <button type="submit" className="login-button" disabled={isSending}>
+              {isSending ? <><span className="btn-spinner" />送信しています…</> : "再設定メールを送る"}
+            </button>
+          </form>
+
+          <p className="auth-switch">パスワードを思い出した方</p>
+          <button type="button" className="login-link" onClick={() => navigate("/login")}>
+            ログイン画面へ
+          </button>
+        </>
+      )}
     </div>
   );
 }

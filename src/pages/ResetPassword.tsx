@@ -1,34 +1,46 @@
 // src/pages/ResetPassword.tsx
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { appDialog } from "../lib/appDialog";
 import "./Login.css";
+import AuthField from "../components/AuthField";
+import { authErrorMessage, PASSWORD_MIN } from "../lib/authErrors";
+
+type FieldErrors = { password?: string; passwordConfirm?: string };
 
 function ResetPassword() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [error, setError] = useState("");
+  const [linkExpired, setLinkExpired] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const handleUpdatePassword = async () => {
-    if (!password || !passwordConfirm) {
-      setError("新しいパスワードを2回入力してください。");
-      return;
-    }
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
-    if (password !== passwordConfirm) {
-      setError("パスワードが一致しません。もう一度確認してください。");
-      return;
-    }
-
-    if (password.length < 6) {
-      setError("パスワードは6文字以上にしてください。");
-      return;
-    }
+  const handleUpdatePassword = async (ev?: FormEvent) => {
+    ev?.preventDefault();
+    if (isUpdating) return;
 
     setError("");
+    setLinkExpired(false);
+
+    const fe: FieldErrors = {};
+    if (!password) fe.password = "新しいパスワードを入力してください。";
+    else if (password.length < PASSWORD_MIN)
+      fe.password = `パスワードは${PASSWORD_MIN}文字以上にしてください（いま${password.length}文字）。`;
+    if (!passwordConfirm) fe.passwordConfirm = "確認のため、同じパスワードをもう一度入力してください。";
+    else if (password && password !== passwordConfirm)
+      fe.passwordConfirm = "上のパスワードと一致しません。同じものを入力してください。";
+
+    setFieldErrors(fe);
+    if (fe.password) return passwordRef.current?.focus();
+    if (fe.passwordConfirm) return confirmRef.current?.focus();
+
     setIsUpdating(true);
 
     const { error } = await supabase.auth.updateUser({
@@ -36,12 +48,19 @@ function ResetPassword() {
     });
 
     if (error) {
-      setError("パスワードの更新に失敗しました: " + error.message);
+      const m = error.message.toLowerCase();
+      setLinkExpired(m.includes("session") || m.includes("jwt"));
+      setError(authErrorMessage(error.message));
       setIsUpdating(false);
+      window.setTimeout(() => errorRef.current?.focus(), 0);
       return;
     }
 
-    await appDialog.alert({ message: "パスワードを変更しました。新しいパスワードでログインしてください。" });
+    await appDialog.alert({
+      title: "パスワードを変更しました",
+      message: "新しいパスワードでログインしてください。",
+      okText: "ログイン画面へ",
+    });
     setIsUpdating(false);
     navigate("/login");
   };
@@ -49,42 +68,65 @@ function ResetPassword() {
   return (
     <div className="login-container">
       {/* ← 戻る */}
-      <button className="login-back" onClick={() => navigate("/login")}>
+      <button type="button" className="login-back" onClick={() => navigate("/login")}>
         ← 戻る
       </button>
 
-      <h1 className="login-title">パスワード変更</h1>
+      <h1 className="login-title">新しいパスワードの設定</h1>
 
-      <p style={{ fontSize: 14, marginBottom: 16 }}>
-        メールのリンクから開かれたページです。<br />
-        新しいパスワードを設定してください。
+      <p className="auth-lead">
+        メールのリンクから開いた画面です。新しいパスワードを2回入力して「パスワードを変更する」を押してください。
       </p>
 
-      <input
-        type="password"
-        className="login-input"
-        placeholder="新しいパスワード"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
+      <form className="auth-form" onSubmit={handleUpdatePassword} noValidate aria-busy={isUpdating}>
+        <AuthField
+          ref={passwordRef}
+          id="reset-password"
+          label="新しいパスワード"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+          }}
+          error={fieldErrors.password}
+          hint={`${PASSWORD_MIN}文字以上で入力してください。`}
+          disabled={isUpdating}
+        />
 
-      <input
-        type="password"
-        className="login-input"
-        placeholder="新しいパスワード（確認用）"
-        value={passwordConfirm}
-        onChange={(e) => setPasswordConfirm(e.target.value)}
-      />
+        <AuthField
+          ref={confirmRef}
+          id="reset-password-confirm"
+          label="新しいパスワード（確認）"
+          type="password"
+          autoComplete="new-password"
+          value={passwordConfirm}
+          onChange={(e) => {
+            setPasswordConfirm(e.target.value);
+            if (fieldErrors.passwordConfirm) setFieldErrors((p) => ({ ...p, passwordConfirm: undefined }));
+          }}
+          error={fieldErrors.passwordConfirm}
+          disabled={isUpdating}
+        />
 
-      {error && <p className="login-error">{error}</p>}
+        {error && (
+          <div className="auth-alert" role="alert" tabIndex={-1} ref={errorRef}>
+            {error}
+            {linkExpired && (
+              <div className="auth-alert-actions">
+                <button type="button" className="auth-inline-btn" onClick={() => navigate("/forgot-password")}>
+                  再設定メールを送り直す
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
-      <button
-        className="login-button"
-        onClick={handleUpdatePassword}
-        disabled={isUpdating}
-      >
-        {isUpdating ? <><span className="btn-spinner" />変更中...</> : "パスワードを変更する"}
-      </button>
+        <button type="submit" className="login-button" disabled={isUpdating}>
+          {isUpdating ? <><span className="btn-spinner" />変更しています…</> : "パスワードを変更する"}
+        </button>
+      </form>
     </div>
   );
 }
