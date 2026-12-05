@@ -18,6 +18,7 @@ import {
 } from "../lib/productImages";
 import { removeProductImage, saveProductImage } from "../lib/productImageApi";
 import ProductImagePicker from "../components/ProductImagePicker";
+import ProductDescriptionEditor from "../components/ProductDescriptionEditor";
 import {
   daysLeftOf,
   expiryStatusLabel,
@@ -1675,6 +1676,20 @@ function AdminPage() {
                     else await removeProductImage(openRow.p.id, getProductImageUrl(openRow.p.id));
                     setMsg(`「${openRow.p.name ?? openRow.p.id}」の画像を${data ? "更新" : "外"}しました`);
                   }}
+                />
+              </section>
+
+              {/* ---- 商品説明（保存するとすぐ商品ページに反映） ---- */}
+              <section className="ap-section">
+                <h3 className="ap-section-title">商品説明</h3>
+                <ProductDescriptionEditor
+                  key={openRow.p.id}
+                  productId={openRow.p.id}
+                  productName={openRow.p.name ?? ""}
+                  disabled={busy}
+                  onSaved={(v) =>
+                    setMsg(`「${openRow.p.name ?? openRow.p.id}」の説明を${v ? "保存" : "消去"}しました`)
+                  }
                 />
               </section>
 

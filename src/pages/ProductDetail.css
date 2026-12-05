@@ -1230,3 +1230,17 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* ---------- 商品説明（管理画面で入力した文章） ---------- */
+.pdetail-descText {
+  margin: 0;
+  padding: 4px 2px 8px;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--pd-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pdetail-descText + .pdetail-descImage {
+  margin-top: 12px;
+}
