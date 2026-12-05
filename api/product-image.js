@@ -6,6 +6,7 @@
 //          任意: GEMINI_API_KEY（無い場合は検索結果の1件目をおすすめにする）
 //  action: "save"   … 画像（data URL）を Storage に保存し products.image_url を更新
 //  action: "remove" … 画像を削除し products.image_url を空にする
+//  action: "cleanup" … どの商品にも使われていない画像を消す（save / remove のたびにも自動で行う）
 //
 // 画像の縮小（600px・WebP）はブラウザ側で行ってから save に送る。
 import { getAdminClient } from "./_guard.js";
@@ -61,6 +62,33 @@ async function removeFileIfUnused(sb, url, exceptProductId) {
   const { data } = await q;
   if (data && data.length) return; // 他の商品が使っている
   await sb.storage.from(BUCKET).remove([path]);
+}
+
+// どの商品にも使われていない画像を Storage から消す（無料枠の容量を守るため）。
+// 保存の途中（アップロード済み・商品の更新前）の画像を消さないよう、10分以上前の物だけ対象にする。
+const ORPHAN_MIN_AGE_MS = 10 * 60 * 1000;
+async function removeUnusedFiles(sb) {
+  const { data: rows, error: rErr } = await sb.from("products").select("image_url");
+  if (rErr) return { removed: 0, error: rErr.message };
+  const used = new Set((rows || []).map((r) => storagePathOf(r.image_url)).filter(Boolean));
+
+  const unused = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data: files, error } = await sb.storage
+      .from(BUCKET)
+      .list("products", { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) return { removed: 0, error: error.message };
+    for (const f of files || []) {
+      if (!f.id) continue; // フォルダ
+      const path = `products/${f.name}`;
+      const created = Date.parse(f.created_at || "") || 0;
+      if (!used.has(path) && Date.now() - created > ORPHAN_MIN_AGE_MS) unused.push(path);
+    }
+    if (!files || files.length < 1000) break;
+  }
+  if (!unused.length) return { removed: 0 };
+  const { error } = await sb.storage.from(BUCKET).remove(unused);
+  return error ? { removed: 0, error: error.message } : { removed: unused.length };
 }
 
 // ---------------- 画像検索 ----------------
@@ -261,6 +289,7 @@ async function handleSave(sb, body) {
   }
 
   if (row.image_url && row.image_url !== url) await removeFileIfUnused(sb, row.image_url, productId);
+  await removeUnusedFiles(sb).catch(() => null);
   return [200, { ok: true, image_url: url }];
 }
 
@@ -280,6 +309,7 @@ async function handleRemove(sb, body) {
     }
   }
   if (url) await removeFileIfUnused(sb, url, null);
+  await removeUnusedFiles(sb).catch(() => null);
   return [200, { ok: true }];
 }
 
@@ -300,6 +330,7 @@ export default async function handler(req, res) {
     if (body.action === "search") result = await handleSearch(body);
     else if (body.action === "save") result = await handleSave(sb, body);
     else if (body.action === "remove") result = await handleRemove(sb, body);
+    else if (body.action === "cleanup") result = [200, { ok: true, ...(await removeUnusedFiles(sb)) }];
     else result = [400, { ok: false, error: "BAD_ACTION" }];
 
     return json(res, result[0], result[1]);
