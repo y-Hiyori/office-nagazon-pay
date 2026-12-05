@@ -20,17 +20,6 @@ export type FixedSlide = {
 
 export const FIXED_SLIDES: FixedSlide[] = [
   {
-    id: "app",
-    tag: "NAGAZON PAY",
-    title: "スマホで買える社内売店",
-    desc: "商品を選んで PayPay で支払うだけ。使い方はこちら。",
-    icon: "📱",
-    link: "/how-to",
-    buttonText: "使い方を見る",
-    position: "first",
-    isVisible: true,
-  },
-  {
     id: "game",
     tag: "GAME",
     title: "がん細胞キラー",
