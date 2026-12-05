@@ -21,6 +21,7 @@ const ERROR_TEXT: Record<string, string> = {
   IMAGE_TOO_LARGE: "画像が大きすぎます。",
   NO_AI_KEY: "AIの設定（GEMINI_API_KEY）がまだありません。",
   AI_FAILED: "AIで文字を消せませんでした。時間をおいて試すか、別の画像を選んでください。",
+  AI_QUOTA: "AIの利用枠を超えています。Google AI Studio で支払い設定をするか、時間をおいて試してください。",
 };
 
 const errorText = (code?: string, status?: number) =>

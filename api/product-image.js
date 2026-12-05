@@ -293,7 +293,8 @@ async function handleClean(body) {
       details.push(`${model}: ${String(e?.message || e).slice(0, 200)}`);
     }
   }
-  return [502, { ok: false, error: "AI_FAILED", detail: details.join(" | ") }];
+  const quota = details.some((d) => d.includes("HTTP 429"));
+  return [502, { ok: false, error: quota ? "AI_QUOTA" : "AI_FAILED", detail: details.join(" | ") }];
 }
 
 // ---------------- 保存・削除 ----------------
