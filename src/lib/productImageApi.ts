@@ -19,6 +19,8 @@ const ERROR_TEXT: Record<string, string> = {
   BAD_AUTH: "ログインし直してください。",
   PRODUCT_NOT_FOUND: "商品が見つかりません。",
   IMAGE_TOO_LARGE: "画像が大きすぎます。",
+  TOO_MANY_IMAGES: "説明の写真は1商品10枚までです。",
+  NO_DESC_COLUMN: "説明の写真の保存場所がまだありません。Supabase で SQL（supabase_v56_description_images.sql）を実行してください。",
 };
 
 const errorText = (code?: string, status?: number) =>
@@ -89,4 +91,44 @@ export async function saveProductImage(productId: number, dataUrl: string) {
 export async function removeProductImage(productId: number, url?: string | null) {
   await call({ action: "remove", product_id: productId, url: url ?? "" });
   setProductImageUrl(productId, null);
+}
+
+/** 縦横比はそのまま、長い辺を maxSide px までに縮めて WebP（非対応ならJPEG）の data URL にする */
+export async function resizeImageKeepRatio(file: File, maxSide = 1200): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("画像を読み込めませんでした"));
+      el.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("画像を処理できませんでした");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const webp = canvas.toDataURL("image/webp", 0.85);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** 商品説明の写真を1枚足す（戻り値は新しい並び） */
+export async function addDescriptionImage(productId: number, dataUrl: string) {
+  const j = await call<{ images: string[] }>({ action: "desc-add", product_id: productId, image: dataUrl });
+  return j.images;
+}
+
+/** 商品説明の写真を並べ替える・外す（今ある写真の中から並べた一覧を渡す） */
+export async function setDescriptionImages(productId: number, images: string[]) {
+  const j = await call<{ images: string[] }>({ action: "desc-set", product_id: productId, images });
+  return j.images;
 }

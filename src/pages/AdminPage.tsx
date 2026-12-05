@@ -19,6 +19,7 @@ import {
 import { removeProductImage, saveProductImage } from "../lib/productImageApi";
 import ProductImagePicker from "../components/ProductImagePicker";
 import ProductDescriptionEditor from "../components/ProductDescriptionEditor";
+import ProductDescriptionPhotos from "../components/ProductDescriptionPhotos";
 import {
   daysLeftOf,
   expiryStatusLabel,
@@ -1690,6 +1691,13 @@ function AdminPage() {
                   onSaved={(v) =>
                     setMsg(`「${openRow.p.name ?? openRow.p.id}」の説明を${v ? "保存" : "消去"}しました`)
                   }
+                />
+                <ProductDescriptionPhotos
+                  key={`photos-${openRow.p.id}`}
+                  productId={openRow.p.id}
+                  productName={openRow.p.name ?? ""}
+                  disabled={busy}
+                  onChanged={(m) => setMsg(m)}
                 />
               </section>
 
