@@ -1,5 +1,6 @@
 // src/pages/CartPage.tsx
 import { findProductImage } from "../data/products";
+import { useProductImages } from "../lib/productImages";
 import { useCart } from "../context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +18,8 @@ type StockIssue = {
 function CartPage() {
   const { cart, removeFromCart, updateQuantity, getTotalPrice } = useCart();
   const navigate = useNavigate();
+  // 商品画像（Storage）の読み込みが終わったら再描画する
+  useProductImages();
 
   const total = getTotalPrice();
 
