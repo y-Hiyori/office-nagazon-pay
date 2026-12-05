@@ -88,6 +88,11 @@ function Checkout() {
   const [discountYen, setDiscountYen] = useState(0);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [couponMsg, setCouponMsg] = useState<string>("");
+  const [couponBusy, setCouponBusy] = useState(false);
+
+  // ✅ NAGAZON PAY ID 確認中・エラー（ダイアログではなく入力欄の下に出す）
+  const [storeBusy, setStoreBusy] = useState(false);
+  const [storeError, setStoreError] = useState("");
 
   // ✅ ポイント（最初から表示）
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -430,6 +435,18 @@ function Checkout() {
     setTimeout(() => setPointsClamped(pointsToUse), 0);
   };
 
+  // ✅ 「適用」ボタン・Enter キー用（確認中は二重に押せないようにする）
+  const handleApplyCoupon = async (ev?: { preventDefault: () => void }) => {
+    ev?.preventDefault();
+    if (couponBusy) return;
+    setCouponBusy(true);
+    try {
+      await applyCoupon();
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
   const clearCoupon = () => {
     setCouponCode("");
     setDiscountYen(0);
@@ -513,10 +530,24 @@ function Checkout() {
     setGuestErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
+  // ✅ 入力欄とラベル・エラー文を結びつける（読み上げで「どの欄の何がだめか」が伝わる）
+  const fieldA11y = (key: keyof GuestInfo) => {
+    const hasHelp = !!guestErrors[key] || key === "email" || key === "phone";
+    return {
+      id: `co-${key}`,
+      "aria-invalid": guestErrors[key] ? true : undefined,
+      "aria-describedby": hasHelp ? `co-${key}-help` : undefined,
+      "aria-required": true,
+    } as const;
+  };
+
   const scrollToGuestError = () => {
     window.setTimeout(() => {
       const first = document.querySelector(".co-field.is-error") || document.querySelector(".co-field");
       first?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // 最初の誤りの入力欄にカーソルを移す（すぐ打ち直せるように）
+      const input = first?.querySelector("input") as HTMLInputElement | null;
+      input?.focus({ preventScroll: true });
     }, 50);
   };
 
@@ -831,39 +862,48 @@ function Checkout() {
   };
 
   const handleStoreAuthCancel = () => {
+    if (storeBusy) return;
     setShowStoreAuth(false);
     setStoreCode("");
+    setStoreError("");
   };
 
-  const handleStoreAuthConfirm = async () => {
+  // ✅ モーダル表示中は Esc で閉じられるようにする
+  useEffect(() => {
+    if (!showStoreAuth) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleStoreAuthCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showStoreAuth, storeBusy]);
+
+  const handleStoreAuthConfirm = async (ev?: { preventDefault: () => void }) => {
+    ev?.preventDefault();
+    if (storeBusy) return;
+    setStoreError("");
     try {
       const code = storeCode;
 
       if (!code.trim()) {
-        await appDialog.alert({
-          title: "入力してください",
-          message: "NAGAZON PAY ID を入力してください。",
-        });
+        setStoreError("NAGAZON PAY ID を入力してください。");
         return;
       }
 
+      setStoreBusy(true);
       // ✅ Supabase RPCで検証（ハッシュはフロントに出さない）
       const { data: ok, error } = await supabase.rpc("store_auth_verify", { p_code: code });
+      setStoreBusy(false);
 
       if (error) {
         console.error("store_auth_verify error:", error);
-        await appDialog.alert({
-          title: "認証エラー",
-          message: "認証に失敗しました。時間をおいてお試しください。",
-        });
+        setStoreError("確認できませんでした。通信状態を確かめて、もう一度「次へ進む」を押してください。");
         return;
       }
 
       if (!ok) {
-        await appDialog.alert({
-          title: "認証失敗",
-          message: "NAGAZON PAY ID が正しくありません。",
-        });
+        setStoreError("NAGAZON PAY ID が違います。店頭に掲示されている ID を確かめて、入力し直してください。");
         return;
       }
 
@@ -873,12 +913,33 @@ function Checkout() {
       await startPaymentFlow();
     } catch (e) {
       console.error(e);
-      await appDialog.alert({
-        title: "認証エラー",
-        message: "認証に失敗しました。時間をおいてお試しください。",
-      });
+      setStoreBusy(false);
+      setStoreError("確認できませんでした。時間をおいて、もう一度お試しください。");
     }
   };
+
+  // ✅ 次に何をすればいいかの案内（購入ボタンのそばに出す）
+  const guestInfoIncomplete = Object.keys(validateGuestInfo(guestInfo)).length > 0;
+  const nextStepText = (() => {
+    if (infoMode === "edit") return "注文者情報を入力したら「保存」を押してください。";
+    if (guestInfoIncomplete) return "注文者情報が未入力です。「修正」から入力してください。";
+    if (!method) return "支払い方法の「PayPay」を選んでください。";
+    if (payableTotal === 0) return "「購入を確定する」で注文が完了します（お支払いは0円です）。";
+    return "「購入を確定する」を押すと PayPay の画面に移動します。";
+  })();
+  const confirmLabel = isCheckingStock ? (
+    <>
+      <span className="btn-spinner" />
+      在庫を確認しています…
+    </>
+  ) : isProcessing ? (
+    <>
+      <span className="btn-spinner" />
+      {payableTotal === 0 ? "注文を確定しています…" : "PayPay に移動しています…"}
+    </>
+  ) : (
+    `購入を確定する（${formatPrice(payableTotal)}円）`
+  );
 
   return (
     <div className="checkout-page-wrap">
@@ -1008,7 +1069,7 @@ function Checkout() {
                   /* ----- 編集モード（修正ボタン直後のみ・入力項目は名前とメールの2つ） ----- */
                   <div className="co-fields">
                     <div className={`co-field ${guestErrors.name ? "is-error" : ""}`}>
-                      <label>
+                      <label htmlFor="co-name">
                         本名（氏名） <span className="contact-req">必須</span>
                       </label>
                       <input
@@ -1016,14 +1077,15 @@ function Checkout() {
                         className="co-input"
                         value={guestInfo.name}
                         onChange={setGuestField("name")}
+                        {...fieldA11y("name")}
                         placeholder="山田 太郎"
                         autoComplete="name"
                       />
-                      {guestErrors.name && <div className="co-help is-error">{guestErrors.name}</div>}
+                      {guestErrors.name && <div className="co-help is-error" id="co-name-help">{guestErrors.name}</div>}
                     </div>
 
                     <div className={`co-field ${guestErrors.email ? "is-error" : ""}`}>
-                      <label>
+                      <label htmlFor="co-email">
                         メールアドレス <span className="contact-req">必須</span>
                       </label>
                       <input
@@ -1031,21 +1093,22 @@ function Checkout() {
                         className="co-input"
                         value={guestInfo.email}
                         onChange={setGuestField("email")}
+                        {...fieldA11y("email")}
                         placeholder="example@example.com"
                         autoComplete="email"
                         inputMode="email"
                       />
                       {guestErrors.email ? (
-                        <div className="co-help is-error">{guestErrors.email}</div>
+                        <div className="co-help is-error" id="co-email-help">{guestErrors.email}</div>
                       ) : (
-                        <div className="co-help">購入完了メールをこちらへお送りします。</div>
+                        <div className="co-help" id="co-email-help">購入完了メールをこちらへお送りします。</div>
                       )}
                     </div>
 
                     {needsShipping ? (
                       <>
                         <div className={`co-field ${guestErrors.postalCode ? "is-error" : ""}`}>
-                          <label>
+                          <label htmlFor="co-postalCode">
                             郵便番号 <span className="contact-req">必須</span>
                           </label>
                           <input
@@ -1053,17 +1116,18 @@ function Checkout() {
                             className="co-input"
                             value={guestInfo.postalCode}
                             onChange={setGuestField("postalCode")}
+                        {...fieldA11y("postalCode")}
                             placeholder="例: 100-0001"
                             autoComplete="postal-code"
                             inputMode="numeric"
                           />
                           {guestErrors.postalCode && (
-                            <div className="co-help is-error">{guestErrors.postalCode}</div>
+                            <div className="co-help is-error" id="co-postalCode-help">{guestErrors.postalCode}</div>
                           )}
                         </div>
 
                         <div className={`co-field ${guestErrors.address ? "is-error" : ""}`}>
-                          <label>
+                          <label htmlFor="co-address">
                             住所 <span className="contact-req">必須</span>
                           </label>
                           <input
@@ -1071,28 +1135,30 @@ function Checkout() {
                             className="co-input"
                             value={guestInfo.address}
                             onChange={setGuestField("address")}
+                        {...fieldA11y("address")}
                             placeholder="例: 東京都千代田区丸の内1-1-1"
                             autoComplete="street-address"
                           />
                           {guestErrors.address && (
-                            <div className="co-help is-error">{guestErrors.address}</div>
+                            <div className="co-help is-error" id="co-address-help">{guestErrors.address}</div>
                           )}
                         </div>
 
                         <div className="co-field">
-                          <label>建物名・部屋番号（任意）</label>
+                          <label htmlFor="co-building">建物名・部屋番号（任意）</label>
                           <input
                             type="text"
                             className="co-input"
                             value={guestInfo.building}
                             onChange={setGuestField("building")}
+                            id="co-building"
                             placeholder="例: サンプルビル 3F"
                             autoComplete="street-address"
                           />
                         </div>
 
                         <div className={`co-field ${guestErrors.phone ? "is-error" : ""}`}>
-                          <label>
+                          <label htmlFor="co-phone">
                             電話番号 <span className="contact-req">必須</span>
                           </label>
                           <input
@@ -1100,14 +1166,15 @@ function Checkout() {
                             className="co-input"
                             value={guestInfo.phone}
                             onChange={setGuestField("phone")}
+                        {...fieldA11y("phone")}
                             placeholder="例: 090-1234-5678"
                             autoComplete="tel"
                             inputMode="tel"
                           />
                           {guestErrors.phone ? (
-                            <div className="co-help is-error">{guestErrors.phone}</div>
+                            <div className="co-help is-error" id="co-phone-help">{guestErrors.phone}</div>
                           ) : (
-                            <div className="co-help">配送の連絡に使用します。</div>
+                            <div className="co-help" id="co-phone-help">配送の連絡に使用します。</div>
                           )}
                         </div>
                       </>
@@ -1151,31 +1218,46 @@ function Checkout() {
 
             {/* クーポン */}
             <section className="co-section">
-              <h3 className="co-section-title">クーポンコード</h3>
+              <h3 className="co-section-title" id="co-coupon-title">クーポンコード</h3>
               <div className="co-card">
-                <div className="coupon-row">
+                <p className="co-optional-note">お持ちの方のみ入力してください（なくても購入できます）。</p>
+                <form className="coupon-row" onSubmit={handleApplyCoupon} noValidate>
+                  <label htmlFor="co-coupon" className="co-sr-only">
+                    クーポンコード
+                  </label>
                   <input
+                    id="co-coupon"
                     className="coupon-input"
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}
-                    placeholder="クーポンコードを入力"
+                    placeholder="例: NAGAZON10"
                     autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    aria-describedby="co-coupon-msg"
+                    aria-invalid={couponMsg && !appliedCoupon ? true : undefined}
                   />
-                  <button className="coupon-apply" onClick={applyCoupon}>
-                    適用
+                  <button className="coupon-apply" type="submit" disabled={couponBusy}>
+                    {couponBusy ? <><span className="btn-spinner" />確認中</> : "適用"}
                   </button>
-                </div>
+                </form>
 
-                {(couponMsg || appliedCoupon) && (
-                  <div className={`coupon-msg ${appliedCoupon ? "ok" : "ng"}`}>
-                    <span>{couponMsg}</span>
-                    {appliedCoupon && (
-                      <button className="coupon-clear" onClick={clearCoupon}>
-                        解除
-                      </button>
-                    )}
-                  </div>
-                )}
+                <div id="co-coupon-msg" aria-live="polite">
+                  {(couponMsg || appliedCoupon) && (
+                    <div className={`coupon-msg ${appliedCoupon ? "ok" : "ng"}`}>
+                      <span>
+                        {appliedCoupon ? "✓ " : "⚠ "}
+                        {couponMsg}
+                      </span>
+                      {appliedCoupon && (
+                        <button className="coupon-clear" type="button" onClick={clearCoupon}>
+                          解除
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
 
@@ -1184,21 +1266,21 @@ function Checkout() {
               <h3 className="co-section-title">ポイント</h3>
               <div className="co-card">
                 {!authUser?.id && (
-                  <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 800, marginBottom: 8 }}>
-                    ※ アカウントにログインするとポイントを利用できます。ゲスト購入ではポイントは使えません。
+                  <div className="co-points-guest">
+                    ゲスト購入ではポイントは使えません。ポイントを使うには、先にアカウントでログインしてください。
                   </div>
                 )}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                  <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 800 }}>
-                    利用可能：{Number(wallet?.available ?? 0).toLocaleString("ja-JP")} pt
-                  </div>
-                  <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 800 }}>
-                    上限：{Number(pointsMax ?? 0).toLocaleString("ja-JP")} pt
-                  </div>
+                <div className="co-points-meta">
+                  <span>利用可能：{Number(wallet?.available ?? 0).toLocaleString("ja-JP")} pt</span>
+                  <span>今回使える上限：{Number(pointsMax ?? 0).toLocaleString("ja-JP")} pt</span>
                 </div>
 
-                <div style={{ marginTop: 10, display: "flex", gap: 10 }}>
+                <label htmlFor="co-points" className="co-points-label">
+                  使うポイント
+                </label>
+                <div className="co-points-row">
                   <input
+                    id="co-points"
                     className="coupon-input"
                     disabled={!authUser?.id}
                     inputMode="numeric"
@@ -1207,31 +1289,40 @@ function Checkout() {
                       const v = Number(e.target.value.replace(/[^\d]/g, "") || 0);
                       setPointsClamped(v);
                     }}
-                    placeholder="使用ポイント"
+                    onFocus={(e) => e.currentTarget.select()}
+                    placeholder="0"
+                    aria-describedby="co-points-help"
                   />
-                  <button className="coupon-apply" type="button" onClick={() => setPointsClamped(pointsMax)}>
-                    最大
+                  <button
+                    className="coupon-apply"
+                    type="button"
+                    onClick={() => setPointsClamped(pointsMax)}
+                    disabled={!authUser?.id || pointsMax <= 0}
+                  >
+                    全部使う
                   </button>
                 </div>
 
-                {(pointsMsg || pointsDiscountYen > 0) && (
-                  <div className="coupon-msg ok" style={{ marginTop: 10 }}>
-                    <span>{pointsMsg || `ポイント適用：-${formatPrice(pointsDiscountYen)}円`}</span>
-                    <button
-                      className="coupon-clear"
-                      type="button"
-                      onClick={() => {
-                        setPointsToUse(0);
-                        setPointsMsg("");
-                      }}
-                    >
-                      クリア
-                    </button>
-                  </div>
-                )}
+                <div aria-live="polite">
+                  {(pointsMsg || pointsDiscountYen > 0) && (
+                    <div className="coupon-msg ok co-points-msg">
+                      <span>✓ {pointsMsg || `ポイント適用：-${formatPrice(pointsDiscountYen)}円`}</span>
+                      <button
+                        className="coupon-clear"
+                        type="button"
+                        onClick={() => {
+                          setPointsToUse(0);
+                          setPointsMsg("");
+                        }}
+                      >
+                        使わない
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                <div style={{ marginTop: 8, fontSize: 12, opacity: 0.7, fontWeight: 800 }}>
-                  ※ 0ならポイント未使用。クーポン適用後の残額まで（1pt=1円）
+                <div className="co-points-help" id="co-points-help">
+                  1pt＝1円として使えます。0 のままならポイントは使いません（クーポン適用後の金額まで）。
                 </div>
               </div>
             </section>
@@ -1239,18 +1330,20 @@ function Checkout() {
             {/* 支払い方法（モバイル） */}
             <section className="co-section only-mobile">
               <h3 className="co-section-title">支払い方法</h3>
-              <div className="co-card">
+              <div className="co-card" role="radiogroup" aria-label="支払い方法">
                 <button
                   type="button"
+                  role="radio"
+                  aria-checked={method === "paypay"}
                   className={`pay-card ${method === "paypay" ? "selected" : ""}`}
                   onClick={() => setMethod("paypay")}
                 >
                   <div className="pay-left">
                     <div className="pay-title">PayPay</div>
-                    <div className="pay-desc">PayPayでお支払い</div>
+                    <div className="pay-desc">{method === "paypay" ? "選択中：PayPay アプリでお支払い" : "タップして選択"}</div>
                   </div>
                   <div className="pay-check-area">
-                    <div className="pay-check">{method === "paypay" ? "✓" : ""}</div>
+                    <div className="pay-check" aria-hidden="true">{method === "paypay" ? "✓" : ""}</div>
                   </div>
                 </button>
               </div>
@@ -1287,18 +1380,20 @@ function Checkout() {
           <aside className="checkout-side">
             <section className="co-section only-desktop">
               <h3 className="co-section-title">支払い方法</h3>
-              <div className="co-card">
+              <div className="co-card" role="radiogroup" aria-label="支払い方法">
                 <button
                   type="button"
+                  role="radio"
+                  aria-checked={method === "paypay"}
                   className={`pay-card pay-mini ${method === "paypay" ? "selected" : ""}`}
                   onClick={() => setMethod("paypay")}
                 >
                   <div className="pay-left">
                     <div className="pay-title">PayPay</div>
-                    <div className="pay-desc">PayPayでお支払い</div>
+                    <div className="pay-desc">{method === "paypay" ? "選択中：PayPay アプリでお支払い" : "タップして選択"}</div>
                   </div>
                   <div className="pay-check-area">
-                    <div className="pay-check">{method === "paypay" ? "✓" : ""}</div>
+                    <div className="pay-check" aria-hidden="true">{method === "paypay" ? "✓" : ""}</div>
                   </div>
                 </button>
               </div>
@@ -1327,12 +1422,15 @@ function Checkout() {
                   <span>{formatPrice(payableTotal)}円</span>
                 </div>
 
+                <p className="co-next-step" aria-live="polite">{nextStepText}</p>
                 <button
+                  type="button"
                   className="side-pay-btn"
                   onClick={handleClickConfirmButton}
                   disabled={isProcessing || isCheckingStock}
+                  aria-busy={isProcessing || isCheckingStock}
                 >
-                  {isCheckingStock ? <><span className="btn-spinner" />在庫確認中…</> : isProcessing ? <><span className="btn-spinner" />処理中…</> : "購入を確定する"}
+                  {confirmLabel}
                 </button>
               </div>
             </section>
@@ -1341,36 +1439,69 @@ function Checkout() {
       </main>
 
       <div className="checkout-bottom-fixed only-mobile">
+        <p className="co-next-step co-next-step--bar" aria-live="polite">{nextStepText}</p>
         <button
+          type="button"
           className="checkout-btn checkout-btn-full"
           onClick={handleClickConfirmButton}
           disabled={isProcessing || isCheckingStock}
+          aria-busy={isProcessing || isCheckingStock}
         >
-          {isCheckingStock ? <><span className="btn-spinner" />在庫確認中…</> : isProcessing ? <><span className="btn-spinner" />処理中…</> : "購入を確定する"}
+          {confirmLabel}
         </button>
       </div>
 
       <SiteFooter />
 
       {showStoreAuth && (
-        <div className="pay-modal-overlay">
-          <div className="pay-modal">
-            <h3>NAGAZON PAY ID</h3>
-            <input
-              type="password"
-              value={storeCode}
-              onChange={(e) => setStoreCode(e.target.value)}
-              placeholder="IDを入力してください"
-              className="store-auth-input"
-            />
-            <div className="modal-buttons">
-              <button className="modal-main-btn" onClick={handleStoreAuthConfirm}>
-                次へ進む
-              </button>
-              <button className="modal-sub-btn" onClick={handleStoreAuthCancel}>
-                戻る
-              </button>
-            </div>
+        <div
+          className="pay-modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleStoreAuthCancel();
+          }}
+        >
+          <div className="pay-modal" role="dialog" aria-modal="true" aria-labelledby="store-auth-title" aria-describedby="store-auth-desc">
+            <h3 id="store-auth-title">NAGAZON PAY ID</h3>
+            <p id="store-auth-desc" className="pay-modal-desc">
+              お店で案内している NAGAZON PAY ID を入力して「次へ進む」を押してください。
+            </p>
+            <form onSubmit={handleStoreAuthConfirm} noValidate>
+              <label htmlFor="store-auth-code" className="co-sr-only">
+                NAGAZON PAY ID
+              </label>
+              <input
+                id="store-auth-code"
+                type="password"
+                value={storeCode}
+                onChange={(e) => {
+                  setStoreCode(e.target.value);
+                  if (storeError) setStoreError("");
+                }}
+                placeholder="ID を入力"
+                className={`store-auth-input ${storeError ? "is-error" : ""}`}
+                autoFocus
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="go"
+                disabled={storeBusy}
+                aria-invalid={storeError ? true : undefined}
+                aria-describedby={storeError ? "store-auth-error" : undefined}
+              />
+              {storeError && (
+                <p className="store-auth-error" id="store-auth-error" role="alert">
+                  ⚠ {storeError}
+                </p>
+              )}
+              <div className="modal-buttons">
+                <button className="modal-main-btn" type="submit" disabled={storeBusy}>
+                  {storeBusy ? <><span className="btn-spinner" />確認しています…</> : "次へ進む"}
+                </button>
+                <button className="modal-sub-btn" type="button" onClick={handleStoreAuthCancel} disabled={storeBusy}>
+                  戻る
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

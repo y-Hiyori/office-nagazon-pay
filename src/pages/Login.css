@@ -76,7 +76,7 @@
 
 .login-back:focus{ outline: none; }
 .login-back:focus-visible{
-  outline: 3px solid rgba(59,130,246,0.28);
+  outline: 3px solid rgba(139,30,63,0.30);
   outline-offset: 3px;
 }
 
@@ -117,11 +117,11 @@
 }
 
 .login-input:focus{
-  border-color: rgba(59,130,246,0.55);
+  border-color: rgba(139,30,63,0.55);
   background: rgba(255,255,255,0.98);
   box-shadow:
     0 12px 26px rgba(15, 23, 42, 0.10),
-    0 0 0 4px rgba(59,130,246,0.18);
+    0 0 0 4px rgba(139,30,63,0.16);
 }
 
 /* パスワード忘れ */
@@ -182,25 +182,25 @@
   cursor: pointer;
 
   background: linear-gradient(135deg, var(--accent2), var(--accent1));
-  box-shadow: 0 18px 30px rgba(37, 99, 235, 0.30);
+  box-shadow: 0 18px 30px rgba(139, 30, 63, 0.30);
   transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
 }
 
 .login-button:hover{
   transform: translateY(-1px);
-  box-shadow: 0 22px 40px rgba(37, 99, 235, 0.38);
+  box-shadow: 0 22px 40px rgba(139, 30, 63, 0.38);
   opacity: 0.98;
 }
 
 .login-button:active{
   transform: translateY(0);
-  box-shadow: 0 12px 24px rgba(37, 99, 235, 0.26);
+  box-shadow: 0 12px 24px rgba(139, 30, 63, 0.26);
   opacity: 0.92;
 }
 
 .login-button:focus{ outline: none; }
 .login-button:focus-visible{
-  outline: 3px solid rgba(59,130,246,0.28);
+  outline: 3px solid rgba(139,30,63,0.30);
   outline-offset: 3px;
 }
 
@@ -248,4 +248,68 @@
     height: 48px;
     font-size: 14px;
   }
+}
+/* ================================
+   えんじ色に統一・タップしやすさ（UX 改善）
+================================ */
+.login-container{
+  --accent1: #8b1e3f;
+  --accent2: #a3264d;
+  font-family:
+    "游ゴシック体", "Yu Gothic", YuGothic,
+    "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.login-back{
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.login-forgot-row{
+  margin-top: -8px;
+  margin-bottom: 8px;
+}
+.login-forgot-link{
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: #8b1e3f;
+  text-underline-offset: 3px;
+}
+.login-forgot-link:hover{
+  color: #6e1631;
+  background: transparent;
+  border-color: transparent;
+}
+.login-forgot-link:focus-visible{
+  outline: 3px solid rgba(139,30,63,0.30);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.login-button{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  height: auto;
+}
+.login-button:disabled{
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.login-link{
+  min-height: 50px;
+  height: auto;
+}
+.login-link:focus-visible{
+  outline: 3px solid rgba(139,30,63,0.30);
+  outline-offset: 3px;
+}
+
+.login-container .auth-switch{
+  margin: 22px 0 0;
 }
