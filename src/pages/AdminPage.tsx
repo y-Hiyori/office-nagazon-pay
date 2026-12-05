@@ -12,6 +12,13 @@ import "./AdminPage.css";
 import "./AdminCosts.css";
 import { findProductImage } from "../data/products";
 import {
+  ensureProductImageUrls,
+  getProductImageUrl,
+  useProductImages,
+} from "../lib/productImages";
+import { removeProductImage, saveProductImage } from "../lib/productImageApi";
+import ProductImagePicker from "../components/ProductImagePicker";
+import {
   daysLeftOf,
   expiryStatusLabel,
   expiryStatusOf,
@@ -23,7 +30,16 @@ import {
 import { appDialog } from "../lib/appDialog";
 import Loading from "../components/Loading";
 
-type ViewMode = "all" | "selling" | "hidden" | "stock" | "expiry" | "expired" | "sale" | "missing";
+type ViewMode =
+  | "all"
+  | "selling"
+  | "hidden"
+  | "stock"
+  | "expiry"
+  | "expired"
+  | "sale"
+  | "missing"
+  | "noimage";
 
 type ProductRow = {
   id: number;
@@ -329,6 +345,10 @@ function AdminPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<AddForm>(emptyAddForm);
   const [addErr, setAddErr] = useState("");
+  // 追加フォームで選んだ画像（縮小済み data URL）。商品の登録後に保存する
+  const [addImage, setAddImage] = useState<string | null>(null);
+  // 商品画像（Storage）が変わったら再描画する
+  const imagesVersion = useProductImages();
 
   // ✅ v24：この画面で商品情報の編集・削除まで行う
   const [editOpen, setEditOpen] = useState(false);
@@ -339,6 +359,7 @@ function AdminPage() {
 
   const load = async () => {
     setLoading(true);
+    ensureProductImageUrls(true);
 
     const baseCols = "id,name,price,original_price,stock,is_visible,max_per_order,expiry_alert_days,member_price,cost,earn_points,is_shipping,shipping_lead_min,shipping_lead_max,shipping_lead_unit,sale_price,sale_qty,sale_remaining,sale_mode,sale_starts_at,sale_ends_at,sale_active";
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -508,7 +529,9 @@ function AdminPage() {
     let missing = 0;
     let soldOut = 0;
     let visible = 0;
+    let noImage = 0;
     for (const { p, info } of extended) {
+      if (!findProductImage(p.id)) noImage++;
       if (info.status === "expired") expired++;
       else if (info.status === "urgent" || info.status === "warn") soon++;
       if (info.saleLive) sale++;
@@ -516,8 +539,9 @@ function AdminPage() {
       if (info.stockNum <= 0) soldOut++;
       if (p.is_visible !== false) visible++;
     }
-    return { expired, soon, sale, missing, soldOut, visible, total: extended.length };
-  }, [extended]);
+    return { expired, soon, sale, missing, soldOut, visible, noImage, total: extended.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extended, imagesVersion]);
 
   const shown = useMemo(() => {
     const kw = q.trim().toLowerCase();
@@ -536,6 +560,7 @@ function AdminPage() {
     if (viewMode === "sale") list = list.filter(({ info }) => info.saleLive);
     if (viewMode === "missing")
       list = list.filter(({ info }) => info.missingCost || info.missingExpiry);
+    if (viewMode === "noimage") list = list.filter(({ p }) => !findProductImage(p.id));
 
     if (viewMode === "stock") {
       list = list.filter(({ info }) => info.stockNum <= 3);
@@ -560,7 +585,8 @@ function AdminPage() {
 
     list.sort((a, b) => a.p.id - b.p.id);
     return list;
-  }, [extended, viewMode, q]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extended, viewMode, q, imagesVersion]);
 
   const statusClass = (s: ExpiryStatus) =>
     s === "expired"
@@ -1235,10 +1261,19 @@ function AdminPage() {
           return;
         }
       }
+      const storedImage = getProductImageUrl(p.id);
       const { error } = await supabase.from("products").delete().eq("id", p.id);
       if (error) {
         setEditErr("商品の削除に失敗しました: " + error.message);
         return;
+      }
+      // Storage の画像も消して容量を空ける（失敗しても商品削除は完了扱い）
+      if (storedImage) {
+        try {
+          await removeProductImage(p.id, storedImage);
+        } catch (eImg) {
+          console.error("product image remove failed:", eImg);
+        }
       }
       setMsg(`「${p.name ?? p.id}」を削除しました`);
       closeEditPanel();
@@ -1351,9 +1386,23 @@ function AdminPage() {
         }
       }
 
-      setMsg(`商品「${f.name.trim()}」を追加しました${stockNum > 0 ? "（在庫も登録）" : ""}`);
+      let imageNote = "";
+      if (addImage) {
+        try {
+          await saveProductImage(idNum, addImage);
+        } catch (eImg) {
+          imageNote = `（画像の保存に失敗しました: ${
+            eImg instanceof Error ? eImg.message : String(eImg)
+          }。商品パネルから登録し直してください）`;
+        }
+      }
+
+      setMsg(
+        `商品「${f.name.trim()}」を追加しました${stockNum > 0 ? "（在庫も登録）" : ""}${imageNote}`
+      );
       setAddOpen(false);
       setAddForm(emptyAddForm);
+      setAddImage(null);
       await load();
     } finally {
       setBusy(false);
@@ -1369,6 +1418,7 @@ function AdminPage() {
     { key: "stock", label: "在庫わずか", count: counts.soldOut },
     { key: "missing", label: "原価・期限の未入力", count: counts.missing },
     { key: "hidden", label: "非表示" },
+    { key: "noimage", label: "画像なし", count: counts.noImage },
   ];
 
   return (
@@ -1611,6 +1661,23 @@ function AdminPage() {
             </div>
 
             <div className="ap-modal-body">
+              {/* ---- 商品画像（Storage に保存。デプロイ不要で反映） ---- */}
+              <section className="ap-section">
+                <h3 className="ap-section-title">商品画像</h3>
+                <ProductImagePicker
+                  key={openRow.p.id}
+                  name={openRow.p.name ?? ""}
+                  currentSrc={findProductImage(openRow.p.id) ?? null}
+                  canRemove={!!getProductImageUrl(openRow.p.id)}
+                  disabled={busy}
+                  onPick={async (data) => {
+                    if (data) await saveProductImage(openRow.p.id, data);
+                    else await removeProductImage(openRow.p.id, getProductImageUrl(openRow.p.id));
+                    setMsg(`「${openRow.p.name ?? openRow.p.id}」の画像を${data ? "更新" : "外"}しました`);
+                  }}
+                />
+              </section>
+
               {/* ---- 商品設定（v24：編集・削除までこの画面で完結） ---- */}
               <section className="ap-section">
                 <h3 className="ap-section-title">商品設定</h3>
@@ -2565,6 +2632,16 @@ function AdminPage() {
                   onChange={(e) => setAddForm((f) => ({ ...f, name: e.target.value }))}
                 />
               </label>
+              <div className="ap-add-image">
+                <span>商品画像（任意）</span>
+                <ProductImagePicker
+                  name={addForm.name}
+                  currentSrc={addImage}
+                  canRemove
+                  disabled={busy}
+                  onPick={(data) => setAddImage(data)}
+                />
+              </div>
               <label>
                 <span>販売価格 必須</span>
                 <input
@@ -2746,6 +2823,7 @@ function AdminPage() {
                 onClick={() => {
                   setAddOpen(false);
                   setAddErr("");
+                  setAddImage(null);
                 }}
               >
                 キャンセル

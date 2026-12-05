@@ -11,6 +11,7 @@ import { memberPriceOf } from "../lib/pricing";
 import { fetchSaleLots } from "../lib/lots";
 import { supabase } from "../lib/supabase";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls } from "../lib/productImages";
 import "./ProductList.css";
 import "./Favorites.css";
 
@@ -66,6 +67,7 @@ export default function Favorites() {
         .in("id", shownIds);
       if (error) console.error("favorites products error:", error);
 
+      await ensureProductImageUrls();
       let saleMap = new Map<number, { sale_price: number }>();
       try {
         saleMap = await fetchSaleLots();

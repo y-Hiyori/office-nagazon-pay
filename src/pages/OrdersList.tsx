@@ -8,6 +8,7 @@ import "./OrdersList.css";
 import Loading from "../components/Loading";
 import { appDialog } from "../lib/appDialog";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls } from "../lib/productImages";
 import { getCancelEligibility } from "../lib/orderCancel";
 
 type OrderRow = {
@@ -193,6 +194,7 @@ function OrdersList() {
         return;
       }
 
+      await ensureProductImageUrls();
       const rawItems = (itemsData || []) as OrderItemRow[];
 
       // 4) ローカル画像URLを埋め込む（products列は触らない）

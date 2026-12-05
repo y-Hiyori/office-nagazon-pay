@@ -7,6 +7,7 @@ import { fetchSaleLots } from "../lib/lots";
 import { supabase } from "../lib/supabase";
 import "./ProductList.css";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls } from "../lib/productImages";
 import SiteFooter from "../components/SiteFooter";
 import SiteHeader from "../components/SiteHeader";
 import Loading from "../components/Loading";
@@ -101,6 +102,7 @@ function ProductList() {
         return;
       }
 
+      await ensureProductImageUrls();
       const now = Date.now();
 
       const rows: ProductRow[] = (data ?? []).map((p: any) => {

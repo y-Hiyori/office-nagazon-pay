@@ -1,4 +1,5 @@
 // src/pages/CartPage.tsx
+import { findProductImage } from "../data/products";
 import { useCart } from "../context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
@@ -171,8 +172,11 @@ function CartPage() {
                       if (e.key === "Enter" || e.key === " ") goDetail(item.id);
                     }}
                   >
-                    {item.product.imageData ? (
-                      <img src={item.product.imageData} alt={item.product.name} />
+                    {(findProductImage(item.product.id) ?? item.product.imageData) ? (
+                      <img
+                        src={findProductImage(item.product.id) ?? item.product.imageData ?? ""}
+                        alt={item.product.name}
+                      />
                     ) : (
                       <div className="no-img">画像なし</div>
                     )}

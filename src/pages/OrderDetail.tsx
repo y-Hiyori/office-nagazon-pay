@@ -6,6 +6,7 @@ import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
 import "./OrderDetail.css";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls, useProductImages } from "../lib/productImages";
 import Loading from "../components/Loading";
 
 
@@ -69,6 +70,11 @@ function OrderDetail() {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
+
+  useProductImages();
+  useEffect(() => {
+    ensureProductImageUrls();
+  }, []);
 
   const getImageByProductId = (productId: number | null | undefined) => {
     if (productId == null) return "";
