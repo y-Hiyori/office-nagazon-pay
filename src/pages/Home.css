@@ -784,3 +784,112 @@
     display: none;
   }
 }
+
+/* ============================================
+   UX 改善：クイックメニュー（アイコンつき）・新着商品
+============================================ */
+.home-quick-btn {
+  min-height: 64px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 12px 14px;
+}
+.home-quick-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--h-accent-soft);
+  font-size: 20px;
+}
+.home-quick-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.home-quick-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--h-text);
+}
+.home-quick-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--h-text-sub);
+  letter-spacing: 0.02em;
+}
+.home-quick-btn:focus-visible,
+.home-panel-more:focus-visible,
+.home-item.clickable:focus-visible {
+  outline: 3px solid rgba(139, 30, 63, 0.35);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .home-quick-btn { padding: 10px 10px; gap: 8px; }
+  .home-quick-icon { width: 36px; height: 36px; font-size: 18px; }
+  .home-quick-label { font-size: 13.5px; }
+  .home-quick-arrow { display: none; }
+}
+
+.home-panel-head--link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.home-panel-more {
+  min-height: 40px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--h-accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.home-panel-more:hover { background: transparent; border-color: transparent; text-decoration: underline; }
+
+.home-item--product {
+  grid-template-columns: 56px 1fr auto;
+  min-height: 72px;
+}
+.home-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--h-image-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  color: var(--h-text-muted);
+}
+.home-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.home-price {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--h-text);
+  font-feature-settings: "tnum" 1;
+  white-space: nowrap;
+}
+.home-soldout {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f1f1f3;
+  color: var(--h-text-sub);
+  font-size: 10.5px;
+  font-weight: 700;
+}

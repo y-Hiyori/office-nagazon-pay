@@ -1039,3 +1039,14 @@
   font-size: 20px;
   font-weight: 700;
 }
+
+/* ======================================================
+   スマホ・小さめの画面は常に2列（幅 700px 以下）
+====================================================== */
+@media (max-width: 700px) {
+  .plist-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+  .plist-container { padding-left: 12px; padding-right: 12px; }
+}
