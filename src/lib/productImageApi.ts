@@ -53,6 +53,8 @@ export async function resizeImage(src: File | string, size = 600): Promise<strin
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error("画像を読み込めませんでした"));
+      // Storage など別ドメインの画像も canvas で扱えるようにする
+      if (/^https?:/.test(url)) el.crossOrigin = "anonymous";
       el.src = url;
     });
     const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));

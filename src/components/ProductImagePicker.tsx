@@ -1,5 +1,5 @@
 // src/components/ProductImagePicker.tsx
-// 商品画像の選択：AIで探す（候補からAIが自動で選ぶ）／写真を選ぶ／外す
+// 商品画像の選択：AIで探す（候補からAIが自動で選ぶ）／写真を選ぶ／外す／元に戻す
 import { useRef, useState } from "react";
 import {
   resizeImage,
@@ -26,6 +26,9 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
   const [err, setErr] = useState("");
   const [result, setResult] = useState<ImageSearchResult | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
+  // 最初に変更する前の画像（元に戻す用）。undefined はまだ何も変えていない
+  const [original, setOriginal] = useState<string | null | undefined>(undefined);
+  const capturedRef = useRef(false);
 
   const run = async (fn: () => Promise<void>) => {
     if (busy || disabled) return;
@@ -40,10 +43,30 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
     }
   };
 
+  // 画像を変える前に、元の画像を覚えておく（Storage の古い画像は保存時に消えるため、中身を控える）
+  const pick = async (data: string | null) => {
+    if (!capturedRef.current) {
+      capturedRef.current = true;
+      // 読み込めなかったときは「元に戻す」を出さない（画像なしに戻してしまわないように）
+      const keep = currentSrc ? await resizeImage(currentSrc).catch(() => undefined) : null;
+      setOriginal(keep);
+    }
+    await onPick(data);
+  };
+
+  const restore = () =>
+    run(async () => {
+      if (original === undefined) return;
+      await onPick(original);
+      capturedRef.current = false;
+      setOriginal(undefined);
+      setPicked(null);
+    });
+
   const choose = (r: ImageSearchResult, i: number) =>
     run(async () => {
       const data = await resizeImage(r.candidates[i].dataUrl);
-      await onPick(data);
+      await pick(data);
       setPicked(i);
     });
 
@@ -62,7 +85,7 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
       // AIのおすすめを自動で反映（違う場合は候補から選び直せる）
       if (r.best >= 0) {
         const data = await resizeImage(r.candidates[r.best].dataUrl);
-        await onPick(data);
+        await pick(data);
         setPicked(r.best);
       } else {
         setErr("AIが一致する画像を見つけられませんでした。候補から選ぶか、写真を選んでください。");
@@ -73,7 +96,7 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
     if (!file) return;
     run(async () => {
       const data = await resizeImage(file);
-      await onPick(data);
+      await pick(data);
       setResult(null);
       setPicked(null);
     });
@@ -98,6 +121,17 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
           >
             写真を選ぶ
           </button>
+          {original !== undefined && (
+            <button
+              type="button"
+              className="pip-btn"
+              disabled={busy || disabled}
+              onClick={restore}
+              title="AIで探す・写真を選ぶ前の画像に戻します"
+            >
+              元の画像に戻す
+            </button>
+          )}
           {canRemove && currentSrc && (
             <button
               type="button"
@@ -105,7 +139,7 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
               disabled={busy || disabled}
               onClick={() =>
                 run(async () => {
-                  await onPick(null);
+                  await pick(null);
                   setPicked(null);
                 })
               }
