@@ -65,7 +65,8 @@ async function removeFileIfUnused(sb, url, exceptProductId) {
 
 // ---------------- 画像検索 ----------------
 async function searchYahoo(name) {
-  const appId = process.env.YAHOO_APP_ID;
+  // 貼り付け時に入りがちな前後の空白・改行を取り除く
+  const appId = String(process.env.YAHOO_APP_ID || "").trim();
   if (!appId) return { error: "NO_SEARCH_KEY" };
 
   const params = new URLSearchParams({
