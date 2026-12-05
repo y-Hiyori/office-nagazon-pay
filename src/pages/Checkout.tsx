@@ -11,7 +11,7 @@ import "./Checkout.css";
 
 // ✅ 追加：アプリ内ダイアログ
 import { appDialog } from "../lib/appDialog";
-import { fetchSaleLots, splitSaleQty, type SaleLot } from "../lib/lots";
+import { couponBaseOf, fetchSaleLots, splitSaleQty, type SaleLot } from "../lib/lots";
 import { savePending } from "../lib/pendingPayment";
 
 type StoredItem = {
@@ -382,7 +382,9 @@ function Checkout() {
     }
 
     // ✅ 対象商品が決まっている場合は、その商品の小計にだけ適用する
+    //    v57：セール中クーポン不可の商品は、セール価格の分を割引の計算から除く
     let base = subtotal;
+    let targetItems = pricedItems;
     if (String((data as any).target_scope ?? "all") === "products") {
       const { data: tgt, error: tErr } = await supabase
         .from("coupon_products")
@@ -395,12 +397,21 @@ function Checkout() {
         return;
       }
       const ids = new Set((tgt ?? []).map((t: any) => Number(t.product_id)));
-      base = pricedItems
-        .filter((x) => ids.has(Number(x.id)))
-        .reduce((sum, x) => sum + x.lineTotal, 0);
+      targetItems = pricedItems.filter((x) => ids.has(Number(x.id)));
+      base = targetItems.reduce((sum, x) => sum + x.lineTotal, 0);
       if (base <= 0) {
         clearCoupon();
         setCouponMsg("このクーポンの対象商品がカートにありません。");
+        return;
+      }
+    }
+
+    const saleExcluded = targetItems.reduce((sum, x) => sum + (x.lineTotal - couponBaseOf(x)), 0);
+    if (saleExcluded > 0) {
+      base = Math.max(0, base - saleExcluded);
+      if (base <= 0) {
+        clearCoupon();
+        setCouponMsg("セール中の商品には、このクーポンは使えません。");
         return;
       }
     }
@@ -429,7 +440,8 @@ function Checkout() {
     setAppliedCoupon(data.code);
     setCouponMsg(
       `クーポン適用：-${formatPrice(discount)}円` +
-        (String((data as any).target_scope ?? "all") === "products" ? "（対象商品のみ）" : "")
+        (String((data as any).target_scope ?? "all") === "products" ? "（対象商品のみ）" : "") +
+        (saleExcluded > 0 ? "（セール中の一部商品は対象外）" : "")
     );
 
     setTimeout(() => setPointsClamped(pointsToUse), 0);
@@ -646,7 +658,9 @@ function Checkout() {
               ? "ポイント残高が足りません。内容をご確認ください。"
               : code === "stock insufficient" || code === "max per order exceeded"
                 ? "在庫または購入上限をご確認ください。"
-                : code.includes("coupon")
+                : code === "coupon not allowed for sale items"
+                  ? "セール中の商品には、このクーポンは使えません。"
+                  : code.includes("coupon")
                   ? "クーポンの利用条件をご確認ください。"
                   : String(zeroResult?.error || zeroErr?.message || "注文の作成に失敗しました");
           await appDialog.alert({ title: "エラー", message });
@@ -991,6 +1005,9 @@ function Checkout() {
                           </>
                         ) : null}
                       </div>
+                      {x.saleQty > 0 && x.sale?.coupon_allowed === false && (
+                        <div className="co-item-note">セール価格の分はクーポン割引の対象外です</div>
+                      )}
                     </div>
                     <div className="co-item-right">
                       <div className="co-item-subtotal">{formatPrice(x.lineTotal)}円</div>

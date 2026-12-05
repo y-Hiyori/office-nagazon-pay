@@ -340,6 +340,7 @@ async function computeCouponDiscount(sb, opts) {
   }
 
   let base = opts.subtotal;
+  let targetItems = opts.items || [];
   if (String(c.target_scope || "all") === "products") {
     const { data: tgt, error: tErr } = await sb
       .from("coupon_products")
@@ -347,10 +348,19 @@ async function computeCouponDiscount(sb, opts) {
       .eq("code", code);
     if (tErr) throw tErr;
     const ids = new Set((tgt || []).map((t) => Number(t.product_id)));
-    base = (opts.items || [])
-      .filter((it) => ids.has(Number(it.productId)))
-      .reduce((sum, it) => sum + Number(it.lineTotal || 0), 0);
+    targetItems = targetItems.filter((it) => ids.has(Number(it.productId)));
+    base = targetItems.reduce((sum, it) => sum + Number(it.lineTotal || 0), 0);
     if (base <= 0) return { ok: false, error: "対象商品がカートにありません。" };
+  }
+
+  // v57：セール中クーポン不可の商品は、セール価格の分を割引の計算から除く
+  const saleExcluded = targetItems.reduce(
+    (sum, it) => sum + Math.max(0, Number(it.lineTotal || 0) - Number(it.couponBase ?? it.lineTotal ?? 0)),
+    0
+  );
+  if (saleExcluded > 0) {
+    base = Math.max(0, base - saleExcluded);
+    if (base <= 0) return { ok: false, error: "セール中の商品には、このクーポンは使えません。" };
   }
 
   const v = toIntYen(c.discount_value);
@@ -405,8 +415,15 @@ app.post("/api/create-paypay-order", async (req, res) => {
         "id,price,member_price,earn_points,sale_price,sale_qty,sale_remaining,sale_mode,sale_active,sale_starts_at,sale_ends_at,stock,is_visible,max_per_order";
       let { data: prods, error: pErr } = await sb
         .from("products")
-        .select(fullCols)
+        .select(`${fullCols},sale_coupon_allowed`)
         .in("id", pidList);
+
+      // v57 SQL 未適用（sale_coupon_allowed 列なし）の環境では列なしで読み直す
+      if (pErr) {
+        const retry = await sb.from("products").select(fullCols).in("id", pidList);
+        prods = retry.data;
+        pErr = retry.error;
+      }
 
       // v44 SQL 未適用の環境でも決済を止めない
       if (pErr) {
@@ -436,6 +453,7 @@ app.post("/api/create-paypay-order", async (req, res) => {
           saleQty: Math.max(0, Math.floor(Number(pr.sale_qty) || 0)),
           saleRemaining: Math.max(0, Math.floor(Number(pr.sale_remaining) || 0)),
           saleLive: isSaleLiveRow(pr, nowMs),
+          saleCouponAllowed: pr.sale_coupon_allowed !== false,
           stock: Math.max(0, Math.floor(Number(pr.stock) || 0)),
           visible: pr.is_visible !== false,
           maxPer: Math.max(0, Math.floor(Number(pr.max_per_order) || 0)),
@@ -479,6 +497,8 @@ app.post("/api/create-paypay-order", async (req, res) => {
       const saleUnits = salePrice != null ? Math.min(qty, Math.max(0, saleLimit)) : 0;
       const normalQty = qty - saleUnits;
       const lineTotal = saleUnits * (salePrice ?? 0) + normalQty * e.price;
+      // v57：クーポン割引の対象になる金額（セール中クーポン不可ならセール分を除く）
+      const couponBase = e.saleCouponAllowed ? lineTotal : normalQty * e.price;
 
       subtotal += lineTotal;
 
@@ -492,6 +512,7 @@ app.post("/api/create-paypay-order", async (req, res) => {
         normalQty,
         saleMode: saleUnits > 0 ? e.saleMode : null,
         lineTotal,
+        couponBase,
       };
     });
 
