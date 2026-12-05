@@ -10,7 +10,6 @@ import { supabase } from "../lib/supabase";
 import { findProductImage } from "../data/products";
 import { ensureProductImageUrls } from "../lib/productImages";
 import type { Product } from "../types/Product";
-import { findProductDetailImage } from "../data/productDetailImages";
 import { fetchSaleLots, maxPerOrderOf, purchaseLimitOf, type SaleLot } from "../lib/lots";
 
 import SiteFooter from "../components/SiteFooter";
@@ -50,7 +49,6 @@ function ProductDetail() {
 
   const [quantity, setQuantity] = useState(1);
   const isMember = useIsMember();
-  const [detailImage, setDetailImage] = useState<string | null>(null);
   // ✅ 商品説明（管理画面で入力した文章）
   const [description, setDescription] = useState<string>("");
   // ✅ セール中ロット（同じ商品の一部だけセール価格で売る）
@@ -85,7 +83,6 @@ function ProductDetail() {
 
       await ensureProductImageUrls();
       const img = findProductImage(productId) ?? null;
-      const detailImg = findProductDetailImage(productId) ?? null;
 
       setProduct({
         id: data.id,
@@ -109,7 +106,6 @@ function ProductDetail() {
         is_visible: (data as any).is_visible ?? true,
       });
 
-      setDetailImage(detailImg);
 
       // ✅ 商品説明は別に読む（列がまだ無い環境でも商品ページは表示できるように）
       try {
@@ -683,17 +679,11 @@ function ProductDetail() {
             <h3 className="pdetail-descTitle">商品説明</h3>
           </div>
 
-          {description ? <p className="pdetail-descText">{description}</p> : null}
-          {detailImage ? (
-            <img
-              src={detailImage}
-              alt={`${product.name} の説明画像`}
-              className="pdetail-descImage"
-            />
-          ) : null}
-          {!description && !detailImage ? (
+          {description ? (
+            <p className="pdetail-descText">{description}</p>
+          ) : (
             <div className="pdetail-descNone">この商品の説明はありません。</div>
-          ) : null}
+          )}
         </section>
       </main>
 
