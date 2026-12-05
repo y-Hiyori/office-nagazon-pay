@@ -6,6 +6,8 @@
 //          任意: GEMINI_API_KEY（無い場合は検索結果の1件目をおすすめにする）
 //  action: "save"   … 画像（data URL）を Storage に保存し products.image_url を更新
 //  action: "remove" … 画像を削除し products.image_url を空にする
+//  action: "clean"  … 画像（data URL）から「×20個」などの後から載せた文字をAIで消した画像を返す
+//          必要: GEMINI_API_KEY（画像編集モデル。保存はしない。確認してから save する）
 //
 // 画像の縮小（600px・WebP）はブラウザ側で行ってから save に送る。
 import { getAdminClient } from "./_guard.js";
@@ -24,6 +26,22 @@ const GEMINI_MODELS = [
   "gemini-2.5-flash",
   "gemini-2.0-flash",
 ].filter((m, i, a) => m && a.indexOf(m) === i);
+
+// 画像編集（文字消し）用のモデル
+const GEMINI_IMAGE_MODELS = [
+  process.env.GEMINI_IMAGE_MODEL || "",
+  "gemini-2.5-flash-image",
+  "gemini-2.5-flash-image-preview",
+].filter((m, i, a) => m && a.indexOf(m) === i);
+
+const CLEAN_PROMPT = `Edit this product photo for an online shop listing.
+Remove ONLY text and graphics that a seller added on top of the photo, such as:
+quantity labels (e.g. "×20個", "10個", "×30", "12カップ×2箱"), price or sale badges, "送料無料",
+point/campaign stickers, ribbons, watermarks, copyright notices, store names and captions.
+Fill the removed areas naturally so they match the surrounding background.
+Do NOT change the product itself: keep its shape, colors, packaging design and every letter
+printed on the package exactly as they are. Do not add anything new, do not crop or zoom.
+If there is nothing to remove, return the image unchanged.`;
 
 function json(res, status, body) {
   return res.status(status).json(body);
@@ -226,6 +244,58 @@ async function handleSearch(body) {
   ];
 }
 
+// ---------------- 文字消し（AI画像編集） ----------------
+async function handleClean(body) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return [400, { ok: false, error: "NO_AI_KEY" }];
+
+  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ""));
+  if (!m) return [400, { ok: false, error: "BAD_IMAGE" }];
+  if (Buffer.byteLength(m[2], "base64") > MAX_SAVE_BYTES)
+    return [400, { ok: false, error: "IMAGE_TOO_LARGE" }];
+
+  let lastDetail = "";
+  for (const model of GEMINI_IMAGE_MODELS) {
+    try {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: CLEAN_PROMPT }, { inline_data: { mime_type: m[1], data: m[2] } }],
+              },
+            ],
+            generationConfig: { responseModalities: ["TEXT", "IMAGE"], temperature: 0.2 },
+          }),
+          signal: AbortSignal.timeout(50000),
+        }
+      );
+      if (!r.ok) {
+        lastDetail = `${model}: HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`;
+        continue;
+      }
+      const data = await r.json().catch(() => null);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const img = parts.map((p) => p?.inlineData || p?.inline_data).find((d) => d?.data);
+      if (!img) {
+        lastDetail = `${model}: no image (${String(data?.candidates?.[0]?.finishReason || "")})`;
+        continue;
+      }
+      const mime = img.mimeType || img.mime_type || "image/png";
+      return [200, { ok: true, image: `data:${mime};base64,${img.data}`, model }];
+    } catch (e) {
+      lastDetail = `${model}: ${String(e?.message || e).slice(0, 200)}`;
+    }
+  }
+  return [502, { ok: false, error: "AI_FAILED", detail: lastDetail }];
+}
+
 // ---------------- 保存・削除 ----------------
 async function handleSave(sb, body) {
   const productId = Number(body.product_id);
@@ -300,6 +370,7 @@ export default async function handler(req, res) {
     if (body.action === "search") result = await handleSearch(body);
     else if (body.action === "save") result = await handleSave(sb, body);
     else if (body.action === "remove") result = await handleRemove(sb, body);
+    else if (body.action === "clean") result = await handleClean(body);
     else result = [400, { ok: false, error: "BAD_ACTION" }];
 
     return json(res, result[0], result[1]);

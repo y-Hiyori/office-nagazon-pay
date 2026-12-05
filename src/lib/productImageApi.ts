@@ -19,6 +19,8 @@ const ERROR_TEXT: Record<string, string> = {
   BAD_AUTH: "ログインし直してください。",
   PRODUCT_NOT_FOUND: "商品が見つかりません。",
   IMAGE_TOO_LARGE: "画像が大きすぎます。",
+  NO_AI_KEY: "AIの設定（GEMINI_API_KEY）がまだありません。",
+  AI_FAILED: "AIで文字を消せませんでした。時間をおいて試すか、別の画像を選んでください。",
 };
 
 const errorText = (code?: string, status?: number) =>
@@ -53,6 +55,8 @@ export async function resizeImage(src: File | string, size = 600): Promise<strin
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error("画像を読み込めませんでした"));
+      // Storage など別ドメインの画像も canvas で扱えるようにする
+      if (/^https?:/.test(url)) el.crossOrigin = "anonymous";
       el.src = url;
     });
     const scale = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
@@ -76,6 +80,12 @@ export async function resizeImage(src: File | string, size = 600): Promise<strin
 
 export function searchProductImages(name: string) {
   return call<ImageSearchResult>({ action: "search", name });
+}
+
+/** 「×20個」など後から載せた文字をAIで消した画像（data URL）を返す。保存はしない */
+export async function cleanProductImage(dataUrl: string) {
+  const j = await call<{ image: string }>({ action: "clean", image: dataUrl });
+  return j.image;
 }
 
 export async function saveProductImage(productId: number, dataUrl: string) {

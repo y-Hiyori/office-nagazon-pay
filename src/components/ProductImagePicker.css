@@ -128,3 +128,41 @@
 .pip-credit a {
   color: #94a3b8;
 }
+
+/* AIで文字を消した結果の確認 */
+.pip-clean {
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: #f8fafc;
+}
+.pip-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pip-compare figure {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.pip-compare img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.45);
+}
+.pip-compare figcaption {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-align: center;
+}
+.pip-clean-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

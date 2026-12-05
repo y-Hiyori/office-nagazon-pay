@@ -1,7 +1,8 @@
 // src/components/ProductImagePicker.tsx
-// 商品画像の選択：AIで探す（候補からAIが自動で選ぶ）／写真を選ぶ／外す
+// 商品画像の選択：AIで探す（候補からAIが自動で選ぶ）／写真を選ぶ／AIで文字を消す／外す
 import { useRef, useState } from "react";
 import {
+  cleanProductImage,
   resizeImage,
   searchProductImages,
   type ImageSearchResult,
@@ -26,6 +27,8 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
   const [err, setErr] = useState("");
   const [result, setResult] = useState<ImageSearchResult | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
+  // AIで文字を消した結果（確認してから保存する）
+  const [cleaned, setCleaned] = useState<{ before: string; after: string } | null>(null);
 
   const run = async (fn: () => Promise<void>) => {
     if (busy || disabled) return;
@@ -69,6 +72,23 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
       }
     });
 
+  const cleanText = () =>
+    run(async () => {
+      if (!currentSrc) return;
+      setCleaned(null);
+      const before = await resizeImage(currentSrc);
+      const out = await cleanProductImage(before);
+      setCleaned({ before, after: await resizeImage(out) });
+    });
+
+  const acceptCleaned = () =>
+    run(async () => {
+      if (!cleaned) return;
+      await onPick(cleaned.after);
+      setCleaned(null);
+      setPicked(null);
+    });
+
   const onFile = (file: File | undefined) => {
     if (!file) return;
     run(async () => {
@@ -98,6 +118,17 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
           >
             写真を選ぶ
           </button>
+          {currentSrc && (
+            <button
+              type="button"
+              className="pip-btn"
+              disabled={busy || disabled}
+              onClick={cleanText}
+              title="「×20個」などの後から載せた文字をAIで消します（保存前に確認できます）"
+            >
+              文字を消す
+            </button>
+          )}
           {canRemove && currentSrc && (
             <button
               type="button"
@@ -127,6 +158,40 @@ export default function ProductImagePicker({ name, currentSrc, onPick, canRemove
       </div>
 
       {err && <p className="pip-err">{err}</p>}
+
+      {cleaned && (
+        <div className="pip-clean">
+          <p className="pip-note">
+            AIで文字を消しました。商品の形や色が変わっていないか確認してから使ってください。
+          </p>
+          <div className="pip-compare">
+            <figure>
+              <img src={cleaned.before} alt="元の画像" />
+              <figcaption>元の画像</figcaption>
+            </figure>
+            <figure>
+              <img src={cleaned.after} alt="文字を消した画像" />
+              <figcaption>文字を消した画像</figcaption>
+            </figure>
+          </div>
+          <div className="pip-clean-actions">
+            <button type="button" className="pip-ai" disabled={busy || disabled} onClick={acceptCleaned}>
+              この画像を使う
+            </button>
+            <button type="button" className="pip-btn" disabled={busy || disabled} onClick={cleanText}>
+              やり直す
+            </button>
+            <button
+              type="button"
+              className="pip-btn"
+              disabled={busy || disabled}
+              onClick={() => setCleaned(null)}
+            >
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
 
       {result && result.candidates.length > 0 && (
         <div className="pip-results">
