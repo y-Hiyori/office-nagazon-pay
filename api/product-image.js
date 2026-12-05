@@ -7,6 +7,8 @@
 //  action: "save"   … 画像（data URL）を Storage に保存し products.image_url を更新
 //  action: "remove" … 画像を削除し products.image_url を空にする
 //  action: "cleanup" … どの商品にも使われていない画像を消す（save / remove のたびにも自動で行う）
+//  action: "desc-add" … 商品説明の写真を Storage（descriptions/）に保存し、description_images の最後に足す
+//  action: "desc-set" … 商品説明の写真の並び替え・削除（今ある写真の中から並べ直した一覧を受け取る）
 //
 // 画像の縮小（600px・WebP）はブラウザ側で行ってから save に送る。
 import { getAdminClient } from "./_guard.js";
@@ -19,6 +21,9 @@ const MAX_CANDIDATE_BYTES = 400 * 1024;
 // Vercel の応答上限（4.5MB）に収めるため、候補画像の合計（base64前）を抑える
 const MAX_TOTAL_CANDIDATE_BYTES = 2.4 * 1024 * 1024;
 const MAX_CANDIDATES = 8;
+// 商品説明の写真（1商品あたりの枚数）
+const MAX_DESC_IMAGES = 10;
+const FOLDERS = ["products", "descriptions"];
 
 const GEMINI_MODELS = [
   process.env.GEMINI_MODEL || "",
@@ -51,7 +56,7 @@ function storagePathOf(url) {
   const i = s.indexOf(marker);
   if (i < 0) return null;
   const path = decodeURIComponent(s.slice(i + marker.length).split("?")[0]);
-  return path.startsWith("products/") ? path : null;
+  return FOLDERS.some((f) => path.startsWith(`${f}/`)) ? path : null;
 }
 
 async function removeFileIfUnused(sb, url, exceptProductId) {
@@ -68,23 +73,43 @@ async function removeFileIfUnused(sb, url, exceptProductId) {
 // 保存の途中（アップロード済み・商品の更新前）の画像を消さないよう、10分以上前の物だけ対象にする。
 const ORPHAN_MIN_AGE_MS = 10 * 60 * 1000;
 async function removeUnusedFiles(sb) {
-  const { data: rows, error: rErr } = await sb.from("products").select("image_url");
-  if (rErr) return { removed: 0, error: rErr.message };
-  const used = new Set((rows || []).map((r) => storagePathOf(r.image_url)).filter(Boolean));
+  // 商品説明の写真の列がまだ無い（SQL未実行）なら、商品画像だけで判定する
+  let rows;
+  let withDesc = true;
+  {
+    const r1 = await sb.from("products").select("image_url,description_images");
+    if (r1.error) {
+      withDesc = false;
+      const r2 = await sb.from("products").select("image_url");
+      if (r2.error) return { removed: 0, error: r2.error.message };
+      rows = r2.data;
+    } else rows = r1.data;
+  }
+  const used = new Set();
+  for (const r of rows || []) {
+    const p0 = storagePathOf(r.image_url);
+    if (p0) used.add(p0);
+    for (const u of Array.isArray(r.description_images) ? r.description_images : []) {
+      const p1 = storagePathOf(u);
+      if (p1) used.add(p1);
+    }
+  }
 
   const unused = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data: files, error } = await sb.storage
-      .from(BUCKET)
-      .list("products", { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
-    if (error) return { removed: 0, error: error.message };
-    for (const f of files || []) {
-      if (!f.id) continue; // フォルダ
-      const path = `products/${f.name}`;
-      const created = Date.parse(f.created_at || "") || 0;
-      if (!used.has(path) && Date.now() - created > ORPHAN_MIN_AGE_MS) unused.push(path);
+  for (const folder of withDesc ? FOLDERS : ["products"]) {
+    for (let offset = 0; ; offset += 1000) {
+      const { data: files, error } = await sb.storage
+        .from(BUCKET)
+        .list(folder, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+      if (error) return { removed: 0, error: error.message };
+      for (const f of files || []) {
+        if (!f.id) continue; // フォルダ
+        const path = `${folder}/${f.name}`;
+        const created = Date.parse(f.created_at || "") || 0;
+        if (!used.has(path) && Date.now() - created > ORPHAN_MIN_AGE_MS) unused.push(path);
+      }
+      if (!files || files.length < 1000) break;
     }
-    if (!files || files.length < 1000) break;
   }
   if (!unused.length) return { removed: 0 };
   const { error } = await sb.storage.from(BUCKET).remove(unused);
@@ -313,6 +338,86 @@ async function handleRemove(sb, body) {
   return [200, { ok: true }];
 }
 
+// ---------------- 商品説明の写真 ----------------
+async function loadDescImages(sb, productId) {
+  const { data, error } = await sb
+    .from("products")
+    .select("id,description_images")
+    .eq("id", productId)
+    .maybeSingle();
+  if (error)
+    return {
+      err: [
+        500,
+        {
+          ok: false,
+          error: String(error.message).includes("description_images") ? "NO_DESC_COLUMN" : "QUERY_FAILED",
+          detail: error.message,
+        },
+      ],
+    };
+  if (!data) return { err: [404, { ok: false, error: "PRODUCT_NOT_FOUND" }] };
+  return { list: Array.isArray(data.description_images) ? data.description_images.map(String) : [] };
+}
+
+async function handleDescAdd(sb, body) {
+  const productId = Number(body.product_id);
+  if (!Number.isInteger(productId) || productId <= 0) return [400, { ok: false, error: "BAD_PRODUCT_ID" }];
+
+  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ""));
+  if (!m) return [400, { ok: false, error: "BAD_IMAGE" }];
+  const buf = Buffer.from(m[2], "base64");
+  if (!buf.length || buf.length > MAX_SAVE_BYTES) return [400, { ok: false, error: "IMAGE_TOO_LARGE" }];
+
+  const cur = await loadDescImages(sb, productId);
+  if (cur.err) return cur.err;
+  if (cur.list.length >= MAX_DESC_IMAGES) return [400, { ok: false, error: "TOO_MANY_IMAGES" }];
+
+  const ext = m[1] === "image/webp" ? "webp" : m[1] === "image/png" ? "png" : "jpg";
+  const path = `descriptions/${productId}-${Date.now()}.${ext}`;
+  const { error: upErr } = await sb.storage.from(BUCKET).upload(path, buf, {
+    contentType: m[1],
+    cacheControl: "31536000",
+    upsert: false,
+  });
+  if (upErr) return [500, { ok: false, error: "UPLOAD_FAILED", detail: upErr.message }];
+
+  const url = sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  const next = [...cur.list, url];
+  const { error: uErr } = await sb.from("products").update({ description_images: next }).eq("id", productId);
+  if (uErr) {
+    await sb.storage.from(BUCKET).remove([path]);
+    return [500, { ok: false, error: "UPDATE_FAILED", detail: uErr.message }];
+  }
+  return [200, { ok: true, images: next }];
+}
+
+async function handleDescSet(sb, body) {
+  const productId = Number(body.product_id);
+  if (!Number.isInteger(productId) || productId <= 0) return [400, { ok: false, error: "BAD_PRODUCT_ID" }];
+  const cur = await loadDescImages(sb, productId);
+  if (cur.err) return cur.err;
+
+  // 今ある写真の並べ替え・削除だけを受け付ける（外部のURLは足せない）
+  const wanted = Array.isArray(body.images) ? body.images.map(String) : [];
+  const next = wanted.filter((u, i) => cur.list.includes(u) && wanted.indexOf(u) === i);
+  const { error: uErr } = await sb.from("products").update({ description_images: next }).eq("id", productId);
+  if (uErr) return [500, { ok: false, error: "UPDATE_FAILED", detail: uErr.message }];
+
+  // 外した写真で、ほかの商品も使っていないものは消す
+  for (const u of cur.list.filter((x) => !next.includes(x))) {
+    const path = storagePathOf(u);
+    if (!path) continue;
+    const { data: others } = await sb
+      .from("products")
+      .select("id")
+      .contains("description_images", [u])
+      .limit(1);
+    if (!others || !others.length) await sb.storage.from(BUCKET).remove([path]);
+  }
+  return [200, { ok: true, images: next }];
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -330,6 +435,8 @@ export default async function handler(req, res) {
     if (body.action === "search") result = await handleSearch(body);
     else if (body.action === "save") result = await handleSave(sb, body);
     else if (body.action === "remove") result = await handleRemove(sb, body);
+    else if (body.action === "desc-add") result = await handleDescAdd(sb, body);
+    else if (body.action === "desc-set") result = await handleDescSet(sb, body);
     else if (body.action === "cleanup") result = [200, { ok: true, ...(await removeUnusedFiles(sb)) }];
     else result = [400, { ok: false, error: "BAD_ACTION" }];
 

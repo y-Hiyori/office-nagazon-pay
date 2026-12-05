@@ -1244,3 +1244,11 @@
 .pdetail-descText + .pdetail-descImage {
   margin-top: 12px;
 }
+
+/* ---------- 商品説明の写真（管理画面で追加） ---------- */
+.pdetail-descImage {
+  border-radius: 12px;
+}
+.pdetail-descImage + .pdetail-descImage {
+  margin-top: 12px;
+}

@@ -51,6 +51,7 @@ function ProductDetail() {
   const isMember = useIsMember();
   // ✅ 商品説明（管理画面で入力した文章）
   const [description, setDescription] = useState<string>("");
+  const [descImages, setDescImages] = useState<string[]>([]);
   // ✅ セール中ロット（同じ商品の一部だけセール価格で売る）
   const [saleLot, setSaleLot] = useState<SaleLot | null>(null);
   // ✅ 同じ種類の商品（「シリーズ名／味」でまとめた味・種類の一覧）
@@ -117,6 +118,18 @@ function ProductDetail() {
         setDescription(dErr ? "" : String((d as { description?: string | null } | null)?.description ?? "").trim());
       } catch {
         setDescription("");
+      }
+      // ✅ 説明の写真（列がまだ無い環境では出さない）
+      try {
+        const { data: di, error: diErr } = await supabase
+          .from("products")
+          .select("description_images")
+          .eq("id", productId)
+          .maybeSingle();
+        const list = (di as { description_images?: string[] | null } | null)?.description_images;
+        setDescImages(!diErr && Array.isArray(list) ? list.filter(Boolean) : []);
+      } catch {
+        setDescImages([]);
       }
 
       // ✅ 同じ種類（味・種類ちがい）の商品を取得
@@ -679,11 +692,19 @@ function ProductDetail() {
             <h3 className="pdetail-descTitle">商品説明</h3>
           </div>
 
-          {description ? (
-            <p className="pdetail-descText">{description}</p>
-          ) : (
+          {description ? <p className="pdetail-descText">{description}</p> : null}
+          {descImages.map((u, i) => (
+            <img
+              key={u}
+              src={u}
+              alt={`${product.name} の説明写真 ${i + 1}枚目`}
+              className="pdetail-descImage"
+              loading="lazy"
+            />
+          ))}
+          {!description && descImages.length === 0 ? (
             <div className="pdetail-descNone">この商品の説明はありません。</div>
-          )}
+          ) : null}
         </section>
       </main>
 
