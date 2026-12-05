@@ -136,7 +136,27 @@ function CartPage() {
       }
 
       if (foundIssues.length > 0) {
-        setIssues(foundIssues);
+        // ✅ 買えない商品はカートから外し、多すぎる数量は買える数に直す
+        const lines: StockIssue[] = [];
+        for (const item of cart) {
+          const mine = foundIssues.filter((x) => x.id === item.id);
+          if (mine.length === 0) continue;
+          const now = latest.get(Number(item.id));
+          const cap = now
+            ? now.max_per_order > 0
+              ? Math.min(now.stock, now.max_per_order)
+              : now.stock
+            : 0;
+          const reason = mine.map((x) => x.reason).join(" / ");
+          if (!now || !now.is_visible || cap <= 0) {
+            removeFromCart(item.id);
+            lines.push({ id: item.id, name: mine[0].name, reason: `${reason} → カートから外しました` });
+          } else {
+            updateQuantity(item.id, cap);
+            lines.push({ id: item.id, name: mine[0].name, reason: `${reason} → ${cap}個に変更しました` });
+          }
+        }
+        setIssues(lines);
         setStockModalOpen(true);
         return;
       }
@@ -269,8 +289,8 @@ function CartPage() {
       {stockModalOpen && (
         <div className="app-modal-overlay" onClick={() => setStockModalOpen(false)}>
           <div className="app-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3 className="app-modal-title">購入できない商品があります</h3>
-            <p className="app-modal-desc">カート内容を調整してから、もう一度お試しください。</p>
+            <h3 className="app-modal-title">カートの内容を調整しました</h3>
+            <p className="app-modal-desc">内容を確認して、もう一度「購入へ進む」を押してください。</p>
 
             <div className="app-modal-list">
               {issues.map((x) => (

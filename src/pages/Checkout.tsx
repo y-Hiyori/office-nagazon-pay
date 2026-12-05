@@ -4,7 +4,7 @@ import { useProductImages } from "../lib/productImages";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { useCart } from "../context/CartContext";
+import { markCartCheckout, useCart } from "../context/CartContext";
 import SiteFooter from "../components/SiteFooter";
 import SiteHeader from "../components/SiteHeader";
 import "./Checkout.css";
@@ -762,6 +762,8 @@ function Checkout() {
         total: payableTotal,
         createdAt: Date.now(),
       });
+      // ✅ カートから買った場合は、支払い完了画面でカートを空にする
+      if (!buyNow) markCartCheckout(String(data?.orderId || ""));
       window.location.href = paypayUrl;
     } catch (e) {
       console.error(e);
