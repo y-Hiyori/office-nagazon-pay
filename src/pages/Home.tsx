@@ -1,13 +1,15 @@
 // src/pages/Home.tsx
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import SiteHeader from "../components/SiteHeader";
 import InstallApp from "../components/InstallApp";
 import SiteFooter from "../components/SiteFooter";
 import "./Home.css";
 
-import { HOME_SLIDES } from "../data/homeSlides";
+import HomeHero from "../components/HomeHero";
 import { supabase } from "../lib/supabase";
+import { ensureProductImageUrls } from "../lib/productImages";
+import { findProductImage } from "../data/products";
 
 // ✅ 追加：ランキング（仕様は変えない）
 import RankingPanel from "./RankingPanel";
@@ -24,8 +26,18 @@ type NoticeRow = {
 type NewProductRow = {
   id: number;
   name: string;
+  price: number;
+  stock: number;
   created_at: string;
 };
+
+// クイックメニュー（よく使う画面への近道）
+const QUICK_LINKS = [
+  { to: "/products", icon: "🛍️", label: "商品一覧", sub: "買い物をする" },
+  { to: "/orders", icon: "🧾", label: "購入履歴", sub: "注文を確認" },
+  { to: "/how-to", icon: "📖", label: "使い方", sub: "はじめての方" },
+  { to: "/contact", icon: "✉️", label: "お問い合わせ", sub: "困ったとき" },
+] as const;
 
 const fmtDate = (iso: string) => {
   try {
@@ -74,40 +86,6 @@ const SOCIALS = [
 
 export default function Home() {
   const navigate = useNavigate();
-  const sliderRef = useRef<HTMLDivElement>(null);
-
-  // ✅ 表示ONだけ & 並び順
-  const slides = useMemo(() => {
-    return HOME_SLIDES.filter((s) => s.isVisible !== false).sort(
-      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-    );
-  }, []);
-
-  const [index, setIndex] = useState(0);
-
-  // ✅ 自動スクロール（7秒）
-  useEffect(() => {
-    if (!slides.length) return;
-    const timer = window.setInterval(() => {
-      const next = (index + 1) % slides.length;
-      setIndex(next);
-      sliderRef.current?.scrollTo({
-        left: sliderRef.current.clientWidth * next,
-        behavior: "smooth",
-      });
-    }, 7000);
-
-    return () => window.clearInterval(timer);
-  }, [index, slides.length]);
-
-  // ✅ 手動スクロールでも index 更新
-  const onScroll = () => {
-    if (!sliderRef.current) return;
-    const i = Math.round(
-      sliderRef.current.scrollLeft / sliderRef.current.clientWidth
-    );
-    setIndex(i);
-  };
 
   // ===== お知らせ（Supabase） =====
   const [noticeLoading, setNoticeLoading] = useState(true);
@@ -144,15 +122,16 @@ export default function Home() {
       try {
         const { data, error } = await supabase
           .from("products")
-          .select("id,name,created_at")
+          .select("id,name,price,stock,created_at")
           .eq("is_visible", true)
           .order("created_at", { ascending: false })
-          .limit(10);
+          .limit(6);
 
         if (error) {
           console.error("products load error:", error);
           setNewProducts([]);
         } else {
+          await ensureProductImageUrls();
           setNewProducts((data ?? []) as NewProductRow[]);
         }
       } finally {
@@ -168,91 +147,30 @@ export default function Home() {
       <SiteHeader />
 
       <main className="home-main">
-        {/* ===== ヒーロー ===== */}
-        <section className="hero">
-          <div className="hero-slider" ref={sliderRef} onScroll={onScroll}>
-            {slides.map((s) => (
-              <div className="hero-slide" key={s.id}>
-                <img src={s.image} alt={s.title} />
-
-                <div className="hero-text">
-                  <h2>{s.title}</h2>
-                  <p>{s.desc}</p>
-
-                  <button
-                    onClick={() =>
-                      navigate((s.link || "").trim() || "/products")
-                    }
-                  >
-                    {s.buttonText?.trim() || "詳しく見る"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* ドット */}
-          <div className="hero-dots">
-            {slides.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`dot ${i === index ? "active" : ""}`}
-                aria-label={`スライド ${i + 1}`}
-                onClick={() => {
-                  setIndex(i);
-                  sliderRef.current?.scrollTo({
-                    left: sliderRef.current!.clientWidth * i,
-                    behavior: "smooth",
-                  });
-                }}
-              />
-            ))}
-          </div>
-        </section>
+        {/* ===== ヒーロー（商品データから自動で作る） ===== */}
+        <HomeHero />
 
         {/* ホーム画面に追加（アプリとして使う）の案内 */}
         <InstallApp variant="banner" />
 
         {/* ✅ ① ヒーロー直下：クイック4ボタン */}
         <section className="home-quick">
-          <div
-            className="home-quick-grid"
-            role="navigation"
-            aria-label="クイックメニュー"
-          >
-            <button
-              type="button"
-              className="home-quick-btn"
-              onClick={() => navigate("/products")}
-            >
-              商品一覧へ <span className="home-quick-arrow">→</span>
-            </button>
-
-            <button
-              type="button"
-              className="home-quick-btn"
-              onClick={() => navigate("/contact")}
-            >
-              お問い合わせ <span className="home-quick-arrow">→</span>
-            </button>
-
-            <button
-              type="button"
-              className="home-quick-btn"
-              onClick={() => navigate("/how-to")}
-            >
-              アプリの使い方 <span className="home-quick-arrow">→</span>
-            </button>
-
-            <button
-              type="button"
-              className="home-quick-btn"
-              onClick={() => navigate("/orders")}
-            >
-              購入履歴 <span className="home-quick-arrow">→</span>
-            </button>
-          </div>
+          <nav className="home-quick-grid" aria-label="クイックメニュー">
+            {QUICK_LINKS.map((q) => (
+              <button key={q.to} type="button" className="home-quick-btn" onClick={() => navigate(q.to)}>
+                <span className="home-quick-icon" aria-hidden="true">
+                  {q.icon}
+                </span>
+                <span className="home-quick-text">
+                  <span className="home-quick-label">{q.label}</span>
+                  <span className="home-quick-sub">{q.sub}</span>
+                </span>
+                <span className="home-quick-arrow" aria-hidden="true">
+                  →
+                </span>
+              </button>
+            ))}
+          </nav>
         </section>
 
         {/* ✅ ② SNSロゴ（ミニマル） */}
@@ -327,10 +245,13 @@ export default function Home() {
             <RankingPanel />
           </div>
 
-          {/* 商品追加情報 */}
+          {/* 新着商品（写真・価格つき） */}
           <div className="home-panel">
-            <div className="home-panel-head">
-              <h3 className="home-panel-title">商品追加情報</h3>
+            <div className="home-panel-head home-panel-head--link">
+              <h3 className="home-panel-title">新着商品</h3>
+              <button type="button" className="home-panel-more" onClick={() => navigate("/products")}>
+                すべて見る<span aria-hidden="true"> ›</span>
+              </button>
             </div>
 
             {newLoading ? (
@@ -339,27 +260,30 @@ export default function Home() {
               <div className="home-panel-empty">新着はありません</div>
             ) : (
               <div className="home-list">
-                {newProducts.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="home-item clickable"
-                    onClick={() => navigate(`/products/${p.id}`)}
-                  >
-                    <div className="home-date">{fmtDate(p.created_at)}</div>
-                    <div className="home-text">
-                      <div className="home-item-title">
-                        {p.name || "（商品名なし）"} 発売開始
+                {newProducts.map((p) => {
+                  const img = findProductImage(Number(p.id));
+                  const soldOut = Number(p.stock ?? 0) <= 0;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="home-item home-item--product clickable"
+                      onClick={() => navigate(`/products/${p.id}`)}
+                    >
+                      <span className="home-thumb" aria-hidden="true">
+                        {img ? <img src={img} alt="" loading="lazy" /> : <span>NO IMAGE</span>}
+                      </span>
+                      <div className="home-text">
+                        <div className="home-item-title">{p.name || "（商品名なし）"}</div>
+                        <div className="home-item-sub">
+                          {fmtDate(p.created_at)} 発売
+                          {soldOut ? <span className="home-soldout">売り切れ</span> : null}
+                        </div>
                       </div>
-                      <div className="home-item-sub">
-                        タップして商品ページへ
-                      </div>
-                    </div>
-                    <span className="home-arrow" aria-hidden="true">
-                      ›
-                    </span>
-                  </button>
-                ))}
+                      <span className="home-price">¥{Number(p.price ?? 0).toLocaleString("ja-JP")}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
