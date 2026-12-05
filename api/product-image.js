@@ -15,6 +15,8 @@ export const config = { maxDuration: 60 };
 const BUCKET = "product-images";
 const MAX_SAVE_BYTES = 1.5 * 1024 * 1024;
 const MAX_CANDIDATE_BYTES = 400 * 1024;
+// Vercel の応答上限（4.5MB）に収めるため、候補画像の合計（base64前）を抑える
+const MAX_TOTAL_CANDIDATE_BYTES = 2.4 * 1024 * 1024;
 const MAX_CANDIDATES = 8;
 
 const GEMINI_MODELS = [
@@ -184,11 +186,16 @@ async function handleSearch(body) {
 
   // 候補をダウンロード（AIに見せる & ブラウザで縮小するため data URL で返す）
   const candidates = [];
+  let totalBytes = 0;
   for (let i = 0; i < found.list.length && candidates.length < MAX_CANDIDATES; i += 4) {
     const chunk = found.list.slice(i, i + 4);
     const got = await Promise.all(chunk.map((c) => downloadImage(c.url)));
     got.forEach((g, j) => {
-      if (g && candidates.length < MAX_CANDIDATES) candidates.push({ ...chunk[j], ...g });
+      if (!g || candidates.length >= MAX_CANDIDATES) return;
+      const bytes = (g.b64.length * 3) / 4;
+      if (totalBytes + bytes > MAX_TOTAL_CANDIDATE_BYTES) return;
+      totalBytes += bytes;
+      candidates.push({ ...chunk[j], ...g });
     });
   }
   if (!candidates.length) return [200, { ok: true, candidates: [], best: -1, ai: false }];
