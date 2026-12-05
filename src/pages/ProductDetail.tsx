@@ -8,6 +8,7 @@ import { useIsMember } from "../lib/useIsMember";
 import { memberPriceOf, effectivePrice } from "../lib/pricing";
 import { supabase } from "../lib/supabase";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls } from "../lib/productImages";
 import type { Product } from "../types/Product";
 import { findProductDetailImage } from "../data/productDetailImages";
 import { fetchSaleLots, maxPerOrderOf, purchaseLimitOf, type SaleLot } from "../lib/lots";
@@ -80,7 +81,8 @@ function ProductDetail() {
         return;
       }
 
-      const img = (data as any).imageData ?? findProductImage(productId) ?? null;
+      await ensureProductImageUrls();
+      const img = findProductImage(productId) ?? null;
       const detailImg = findProductDetailImage(productId) ?? null;
 
       setProduct({

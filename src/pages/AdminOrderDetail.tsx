@@ -7,6 +7,7 @@ import { appDialog } from "../lib/appDialog";
 import { isUnpaidCanceled } from "../lib/orderCancel";
 import "./AdminOrderDetail.css";
 import { findProductImage } from "../data/products";
+import { ensureProductImageUrls, useProductImages } from "../lib/productImages";
 import Loading from "../components/Loading";
 
 type OrderRow = {
@@ -124,6 +125,11 @@ export default function AdminOrderDetail() {
     }
     return "";
   };
+
+  useProductImages();
+  useEffect(() => {
+    ensureProductImageUrls();
+  }, []);
 
   const getImageByProductId = (productId: number | null | undefined) => {
     if (productId == null) return "";

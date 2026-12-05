@@ -1,4 +1,5 @@
 // src/pages/Checkout.tsx
+import { findProductImage } from "../data/products";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -895,7 +896,7 @@ function Checkout() {
                 {pricedItems.map((x) => (
                   <div className="co-item" key={x.item.id}>
                     <img
-                      src={x.item.product.imageData ?? "/no-image.png"}
+                      src={findProductImage(x.item.product.id) ?? x.item.product.imageData ?? "/no-image.png"}
                       className="co-item-img"
                       alt={x.item.product.name}
                     />

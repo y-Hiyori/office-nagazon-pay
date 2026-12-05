@@ -2045,3 +2045,15 @@
   display: inline-block;
   margin: 0;
 }
+
+/* 商品追加：画像（全幅） */
+.ap-add-image {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+.ap-add-image > span {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b6472;
+}

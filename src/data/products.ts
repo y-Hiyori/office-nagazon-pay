@@ -1,4 +1,5 @@
 // src/data/products.ts
+import { getProductImageUrl } from "../lib/productImages";
 import img1 from "./商品画像/jagariko_salad.jpg";
 import img6 from "./商品画像/ラムネ.webp";
 import img7 from "./商品画像/めいらくアイス.jpg";
@@ -53,5 +54,6 @@ export const PRODUCT_IMAGES: ProductImageMaster[] = [
 ];
 
 // id から画像パスを取る関数（なければ undefined）
+// 管理画面で登録した画像（Storage）を優先し、無ければ同梱画像を使う。
 export const findProductImage = (id: number): string | undefined =>
-  PRODUCT_IMAGES.find((p) => p.id === id)?.imageData;
+  getProductImageUrl(id) ?? PRODUCT_IMAGES.find((p) => p.id === id)?.imageData;
