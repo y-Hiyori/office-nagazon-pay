@@ -264,3 +264,56 @@
   .hh-skeleton { animation: none; }
   .hh-visual img { transform: none; }
 }
+
+/* ======================================================
+   商品画像の色に合わせた配色（imageTheme.ts が自動で作る）
+   セールの「期間限定セール」「◯%OFF」の金色はそのまま残す
+====================================================== */
+.hh .hh-slide.has-theme {
+  color: var(--hh-fg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(255, 255, 255, 0.18), transparent 60%),
+    linear-gradient(135deg, var(--hh-bg1) 0%, var(--hh-bg2) 100%);
+  transition: background 0.4s ease, color 0.4s ease;
+}
+.hh .hh-slide.has-theme .hh-desc,
+.hh .hh-slide.has-theme .hh-price-was,
+.hh .hh-slide.has-theme .hh-countdown {
+  color: var(--hh-sub);
+  opacity: 1;
+}
+.hh .hh-slide.has-theme:not(.hh-sale) .hh-tag {
+  background: var(--hh-tag-bg);
+  color: var(--hh-tag-fg);
+}
+.hh .hh-slide.has-theme .hh-btn {
+  background: var(--hh-btn-bg);
+  color: var(--hh-btn-fg);
+}
+.hh .hh-slide.has-theme .hh-btn:hover {
+  background: var(--hh-btn-bg);
+  filter: brightness(1.08);
+}
+.hh .hh-slide.tone-light .hh-btn:focus-visible {
+  outline-color: var(--hh-btn-bg);
+}
+/* 明るい背景では金色のラベルに縁をつけて見やすく */
+.hh .hh-slide.tone-light .hh-off,
+.hh .hh-slide.tone-light.hh-sale .hh-tag {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.hh .hh-slide.tone-light .hh-visual img {
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.14);
+}
+
+/* 明るいスライドの時はドットを濃い色に */
+.hh.is-light .hh-dot::before {
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow: none;
+}
+.hh.is-light .hh-dot.is-active::before {
+  background: rgba(0, 0, 0, 0.65);
+}
+.hh.is-light .hh-dot:focus-visible {
+  outline-color: rgba(0, 0, 0, 0.6);
+}

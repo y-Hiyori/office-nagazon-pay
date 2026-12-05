@@ -1,10 +1,11 @@
 // src/components/HomeHero.tsx
 // ホームのヒーロー。スライドは商品データから自動で作る（src/lib/homeHero.ts）。
 // 画像に文字を焼き込まず、商品写真＋文字＋価格をこの画面で組み立てる。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { buildHeroSlides, fallbackHeroSlides, type HeroSlide } from "../lib/homeHero";
 import SaleCountdown from "./SaleCountdown";
+import { getImageTheme, type ImageTheme } from "../lib/imageTheme";
 import "./HomeHero.css";
 
 const AUTO_MS = 6000;
@@ -17,6 +18,8 @@ export default function HomeHero() {
   const [index, setIndex] = useState(0);
   // 触っている間・フォーカス中は自動で進めない
   const [paused, setPaused] = useState(false);
+  // 商品ごとの配色（商品画像の色から自動で作る）
+  const [themes, setThemes] = useState<Record<string, ImageTheme>>({});
 
   useEffect(() => {
     let alive = true;
@@ -31,7 +34,23 @@ export default function HomeHero() {
     };
   }, []);
 
+  // スライドが決まったら、商品画像から配色を作る（できたものから順に反映）
+  useEffect(() => {
+    if (!slides) return;
+    let alive = true;
+    slides.forEach((s) => {
+      if (!s.image) return;
+      getImageTheme(s.image).then((t) => {
+        if (alive && t) setThemes((prev) => ({ ...prev, [s.id]: t }));
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [slides]);
+
   const count = slides?.length ?? 0;
+  const activeTheme = slides ? themes[slides[index]?.id ?? ""] : undefined;
 
   const goTo = useCallback((i: number) => {
     const el = sliderRef.current;
@@ -67,7 +86,7 @@ export default function HomeHero() {
 
   return (
     <section
-      className="hh"
+      className={`hh ${activeTheme?.tone === "light" ? "is-light" : ""}`}
       aria-roledescription="カルーセル"
       aria-label="おすすめ"
       onPointerEnter={() => setPaused(true)}
@@ -78,9 +97,24 @@ export default function HomeHero() {
       onTouchEnd={() => window.setTimeout(() => setPaused(false), 4000)}
     >
       <div className="hh-slider" ref={sliderRef} onScroll={onScroll}>
-        {slides.map((s, i) => (
+        {slides.map((s, i) => {
+          const t = themes[s.id];
+          const style = t
+            ? ({
+                "--hh-bg1": t.bg1,
+                "--hh-bg2": t.bg2,
+                "--hh-fg": t.fg,
+                "--hh-sub": t.sub,
+                "--hh-btn-bg": t.btnBg,
+                "--hh-btn-fg": t.btnFg,
+                "--hh-tag-bg": t.tagBg,
+                "--hh-tag-fg": t.tagFg,
+              } as CSSProperties)
+            : undefined;
+          return (
           <div
-            className={`hh-slide hh-${s.kind}`}
+            className={`hh-slide hh-${s.kind} ${t ? `has-theme tone-${t.tone}` : ""}`}
+            style={style}
             key={s.id}
             role="group"
             aria-roledescription="スライド"
@@ -125,7 +159,8 @@ export default function HomeHero() {
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {count > 1 && (
