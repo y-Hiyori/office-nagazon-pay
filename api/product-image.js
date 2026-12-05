@@ -78,7 +78,10 @@ async function searchYahoo(name) {
     `https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?${params}`,
     { signal: AbortSignal.timeout(8000) }
   );
-  if (!r.ok) return { error: `SEARCH_FAILED_${r.status}` };
+  if (!r.ok) {
+    const detail = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    return { error: `SEARCH_FAILED_${r.status}`, detail };
+  }
   const data = await r.json().catch(() => null);
   const hits = Array.isArray(data?.hits) ? data.hits : [];
 
@@ -182,7 +185,11 @@ async function handleSearch(body) {
   if (!name) return [400, { ok: false, error: "NO_NAME" }];
 
   const found = await searchYahoo(name);
-  if (found.error) return [found.error === "NO_SEARCH_KEY" ? 400 : 502, { ok: false, error: found.error }];
+  if (found.error)
+    return [
+      found.error === "NO_SEARCH_KEY" ? 400 : 502,
+      { ok: false, error: found.error, detail: found.detail || "" },
+    ];
 
   // 候補をダウンロード（AIに見せる & ブラウザで縮小するため data URL で返す）
   const candidates = [];
