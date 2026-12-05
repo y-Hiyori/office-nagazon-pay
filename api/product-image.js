@@ -254,7 +254,7 @@ async function handleClean(body) {
   if (Buffer.byteLength(m[2], "base64") > MAX_SAVE_BYTES)
     return [400, { ok: false, error: "IMAGE_TOO_LARGE" }];
 
-  let lastDetail = "";
+  const details = [];
   for (const model of GEMINI_IMAGE_MODELS) {
     try {
       const r = await fetch(
@@ -277,23 +277,23 @@ async function handleClean(body) {
         }
       );
       if (!r.ok) {
-        lastDetail = `${model}: HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`;
+        details.push(`${model}: HTTP ${r.status} ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
         continue;
       }
       const data = await r.json().catch(() => null);
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const img = parts.map((p) => p?.inlineData || p?.inline_data).find((d) => d?.data);
       if (!img) {
-        lastDetail = `${model}: no image (${String(data?.candidates?.[0]?.finishReason || "")})`;
+        details.push(`${model}: no image (${String(data?.candidates?.[0]?.finishReason || "")})`);
         continue;
       }
       const mime = img.mimeType || img.mime_type || "image/png";
       return [200, { ok: true, image: `data:${mime};base64,${img.data}`, model }];
     } catch (e) {
-      lastDetail = `${model}: ${String(e?.message || e).slice(0, 200)}`;
+      details.push(`${model}: ${String(e?.message || e).slice(0, 200)}`);
     }
   }
-  return [502, { ok: false, error: "AI_FAILED", detail: lastDetail }];
+  return [502, { ok: false, error: "AI_FAILED", detail: details.join(" | ") }];
 }
 
 // ---------------- 保存・削除 ----------------
