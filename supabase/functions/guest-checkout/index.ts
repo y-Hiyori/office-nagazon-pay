@@ -63,6 +63,41 @@ function isSaleLive(p: Record<string, unknown>, nowMs: number): boolean {
   return true;
 }
 
+// ポイントの「使える残高」＝財布の残高 − 支払い待ちの別注文で使う予定のポイント
+// （PayPay 注文のポイントは支払い完了時に引くため、その分を差し引かないと二重に使えてしまう）
+// VPS の server.cjs の getAvailablePoints と同じ考え方
+async function getAvailablePoints(
+  sb: ReturnType<typeof getClient>,
+  userId: string,
+  excludeOrderId: string | null,
+): Promise<number> {
+  const { data: w, error: wErr } = await sb
+    .from("points_wallet")
+    .select("balance")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (wErr) throw wErr;
+  const balance = Math.max(0, num(w?.balance));
+
+  let q = sb
+    .from("orders")
+    .select("id,points_used")
+    .eq("user_id", userId)
+    .in("status", ["pending", "created", "finalizing"])
+    .gt("points_used", 0)
+    .gte("created_at", new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString());
+  if (excludeOrderId) q = q.neq("id", excludeOrderId);
+  const { data: pend, error: pErr } = await q;
+  if (pErr) throw pErr;
+  const reserved = (pend ?? []).reduce(
+    (s: number, o: { points_used: number | null }) => s + Math.max(0, num(o.points_used)),
+    0,
+  );
+  return Math.max(0, balance - reserved);
+}
+
 type ProductRow = {
   id: number;
   name: string | null;
@@ -310,13 +345,9 @@ serve(async (req: Request) => {
       if (!userId) {
         return json({ ok: false, error: "order cannot be 0yen with this discount" });
       }
-      const { data: w } = await sb
-        .from("points_wallet")
-        .select("balance")
-        .eq("user_id", userId)
-        .maybeSingle();
-      const balance = Math.max(0, num(w?.balance));
-      if (balance < remainder) {
+      // 支払い待ちの別注文で使う予定のポイントは差し引いて判定する（二重使用を防ぐ）
+      const available = await getAvailablePoints(sb, userId, null);
+      if (available < remainder) {
         return json({ ok: false, error: "insufficient points" });
       }
       pointsUsed = remainder;
@@ -346,6 +377,20 @@ serve(async (req: Request) => {
       shipping_status: fulfillmentType === "shipping" ? "preparing" : null,
     });
     if (oErr) return json({ ok: false, error: "order insert failed", detail: oErr.message });
+
+    // ポイント使用の再確認（同時に作られた注文があっても残高を超えないよう、作成後にもう一度確かめる）
+    if (pointsUsed > 0 && userId) {
+      let available = -1;
+      try {
+        available = await getAvailablePoints(sb, userId, orderId);
+      } catch (ePt) {
+        console.error("points recheck failed:", ePt);
+      }
+      if (available < pointsUsed) {
+        await sb.from("orders").delete().eq("id", orderId);
+        return json({ ok: false, error: "insufficient points" });
+      }
+    }
 
     const baseRows = priced.flatMap((it) => {
       const base = {
