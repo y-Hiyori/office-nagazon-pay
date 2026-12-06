@@ -55,7 +55,7 @@ export default function GameRankingMini({
       </div>
 
       {loading && <Loading variant="compact" />}
-      {err && <div className="gRankErr">取得失敗</div>}
+      {err && <div className="gRankErr">ランキングを読み込めませんでした</div>}
 
       {!loading && !err && (
         <>

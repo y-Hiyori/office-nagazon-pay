@@ -240,7 +240,10 @@ type IssuedCouponView = {
 type CouponUiState =
   | { status: "idle" }
   | { status: "issuing" }
-  | { status: "issued"; coupon: IssuedCouponView };
+  | { status: "issued"; coupon: IssuedCouponView }
+  // ✅ 表示のためだけの状態（発行の判定はサーバー側のまま）
+  | { status: "already" } // この端末で受け取り済み
+  | { status: "error" }; // 通信などで発行できなかった
 
 const COUPON_STORAGE_KEY = "game_last_coupon_v1";
 const COUPON_STORAGE_KEY_ARRAY = "game_last_coupons_v1";
@@ -258,6 +261,31 @@ const DIFF_DESC: Record<string, string> = {
   normal: "ふつう：的が増えて動く。バランス重視。",
   hard: "上級：的が多く速い。高得点＆高難度。",
 };
+
+const DIFF_LABEL_JA: Record<Difficulty, string> = {
+  easy: "やさしい",
+  normal: "ふつう",
+  hard: "むずかしい",
+};
+
+// ✅ お客さん向けの読み込み失敗メッセージ（技術的なエラー文はそのまま出さない）
+const LOAD_ERR_TEXT = "読み込めませんでした。通信状況を確認して、もう一度お試しください。";
+
+// ✅ 次に狙える報酬（表示用。発行の判定はサーバー側）
+function pickNextReward(
+  rewards: CouponRewardRow[],
+  score: number,
+  difficulty: Difficulty,
+): CouponRewardRow | null {
+  const now = new Date();
+  const next = rewards
+    .filter((r) => r.is_active)
+    .filter((r) => rewardDifficultyMatches(r, difficulty))
+    .filter((r) => isInValidWindow(r, now))
+    .filter((r) => Number(r.score_threshold) > score)
+    .sort((a, b) => Number(a.score_threshold) - Number(b.score_threshold));
+  return next[0] ?? null;
+}
 
 /* ✅ クーポン（報酬ごと1回） */
 function isInValidWindow(r: CouponRewardRow, now = new Date()): boolean {
@@ -397,12 +425,27 @@ async function issueCouponByEdge(args: {
 }
 
 /* =========================
+   読み込み失敗の表示（再読み込みボタン付き）
+========================= */
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="gLoadErr" role="alert">
+      <div className="gLoadErrText">{LOAD_ERR_TEXT}</div>
+      <button type="button" className="gRetryBtn" onClick={onRetry}>
+        もう一度読み込む
+      </button>
+    </div>
+  );
+}
+
+/* =========================
    Top50 Ranking (inline)
 ========================= */
 function RankTop50({ difficulty }: { difficulty: "all" | Difficulty }) {
   const [rows, setRows] = useState<ScoreRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -424,17 +467,17 @@ function RankTop50({ difficulty }: { difficulty: "all" | Difficulty }) {
     return () => {
       mounted = false;
     };
-  }, [difficulty]);
+  }, [difficulty, reloadKey]);
 
   return (
     <div className="gSectionCard">
       <div className="gSectionHead">
         <div className="gSectionTitle">ランキング（TOP50）</div>
-        <div className="gSectionSub">{difficulty === "all" ? "全体" : difficulty.toUpperCase()}</div>
+        <div className="gSectionSub">{difficulty === "all" ? "全難易度" : difficulty.toUpperCase()}</div>
       </div>
 
       {loading && <Loading variant="compact" />}
-      {err && <div className="gSectionErr">取得失敗：{err}</div>}
+      {err && <LoadError onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {!loading && !err && (
         <>
@@ -589,6 +632,7 @@ export default function Game() {
   const [rewardSoonIds, setRewardSoonIds] = useState<Set<string>>(new Set()); // 開始前
   const [rewardLoading, setRewardLoading] = useState(true);
   const [rewardErr, setRewardErr] = useState<string | null>(null);
+  const [rewardReloadKey, setRewardReloadKey] = useState(0);
 
   // ✅ 端末ID（クーポン・名前に使う）
   const deviceIdRef = useRef<string>("");
@@ -664,7 +708,7 @@ export default function Game() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [rewardReloadKey]);
 
   // countdown duplication safe
   const countdownTokenRef = useRef(0);
@@ -1181,6 +1225,10 @@ export default function Game() {
     resetGame(true);
     unlockAudio();
     seStart();
+    // ✅ スマホでスタート画面を下までスクロールしていても、盤面が見える位置に戻す
+    window.requestAnimationFrame(() => {
+      canvasRef.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
     runCountdown("playing", true);
   };
 
@@ -1279,6 +1327,8 @@ export default function Game() {
 
       const issuedCoupons: IssuedCouponView[] = [];
       const MAX_LOOP = 6;
+      let lastReason: string | undefined;
+      let failed = false;
 
       for (let i = 0; i < MAX_LOOP; i++) {
         const res = await issueCouponByEdge({
@@ -1290,15 +1340,22 @@ export default function Game() {
 
         if (!res.ok) {
           console.warn("coupon issue failed:", res.error);
+          failed = true;
           break;
         }
-        if (!res.issued || !res.coupon) break;
+        if (!res.issued || !res.coupon) {
+          lastReason = res.reason;
+          break;
+        }
 
         issuedCoupons.push(res.coupon);
       }
 
       if (issuedCoupons.length === 0) {
-        setCouponUi({ status: "idle" });
+        // ✅ 表示だけ：受け取り済み／失敗をお客さんに伝える（報酬対象のときだけ）
+        if (lastReason === "already_issued") setCouponUi({ status: "already" });
+        else if (failed && rewardRows.length > 0) setCouponUi({ status: "error" });
+        else setCouponUi({ status: "idle" });
         return;
       }
 
@@ -1760,25 +1817,27 @@ export default function Game() {
         drawBigXTarget(ctx, w * 0.32, yBig, rBig);
         drawBigOTarget(ctx, w * 0.68, yBig, rBig);
 
-        const labelFs = Math.max(12, Math.min(w, h) * 0.026);
+        // ✅ スマホでも読める大きさに（devicePixelRatio を考慮）
+        const dprNow = Math.max(1, w / (canvas.getBoundingClientRect().width || w));
+        const labelFs = Math.max(17 * dprNow, Math.min(w, h) * 0.04);
         ctx.save();
-        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.fillStyle = "rgba(255,255,255,0.95)";
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.font = `800 ${labelFs}px system-ui`;
-        ctx.fillText("ちがう", w * 0.32, yBig + rBig + 12);
-        ctx.fillText("正しい", w * 0.68, yBig + rBig + 12);
+        ctx.fillText("✕ ちがう", w * 0.32, yBig + rBig + 12);
+        ctx.fillText("◯ 正しい", w * 0.68, yBig + rBig + 12);
         ctx.restore();
 
         // 問題文
         const q = activeQuizRef.current;
         if (q) {
           const txt = ensureQuizSuffix(q.statement);
-          const fs = Math.max(13, Math.min(w, h) * 0.03);
+          const fs = Math.max(16 * dprNow, Math.min(w, h) * 0.036);
           ctx.save();
           ctx.font = `900 ${fs}px system-ui`;
-          const maxW = w * 0.82;
-          const lines = wrapText(ctx, txt, maxW).slice(0, 2);
+          const maxW = w * 0.86;
+          const lines = wrapText(ctx, txt, maxW).slice(0, 3);
           const boxH = lines.length * (fs + 4) + 16;
           ctx.fillStyle = "rgba(10,14,24,0.78)";
           roundRect(ctx, w / 2 - maxW / 2 - 8, 12, maxW + 16, boxH, 12);
@@ -1796,7 +1855,7 @@ export default function Game() {
         ctx.font = `800 ${labelFs}px system-ui`;
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText("タップで回答（左＝ちがう／右＝正しい）", w / 2, h - 18);
+        ctx.fillText("左＝ちがう／右＝正しい をタップ", w / 2, h - 18);
         ctx.restore();
       }
 
@@ -1903,6 +1962,18 @@ export default function Game() {
   const lockEndButtons = couponUi.status === "issuing" || couponUi.status === "issued";
 
   const isGuest = isGuestRef.current;
+  const savedGuest = (getSavedGuestName() ?? "").trim();
+  const needGuestName = isGuest && (guestEditing || !savedGuest);
+
+  // ✅ この難易度で表示する報酬（期限切れは非表示）
+  const visibleRewards = rewardRows
+    .filter((r) => !rewardHideIds.has(r.id) && rewardDifficultyMatches(r, difficulty))
+    .slice()
+    .sort((a, b) => Number(a.score_threshold) - Number(b.score_threshold));
+
+  const isOver = phase === "gameover" || phase === "timeup";
+  const nextReward = isOver ? pickNextReward(rewardRows, score, difficulty) : null;
+  const timeLow = phase === "playing" && timeLeft <= 10;
 
   return (
     <div className="gamePage">
@@ -1910,19 +1981,27 @@ export default function Game() {
 
       <main className="gameMain">
         <div className="gameWrap" ref={wrapRef}>
-          <div className="canvasShell">
+          <div className={`canvasShell${phase === "idle" || isOver ? " is-flow" : ""}`}>
             <div className="hudBar">
-              <div className="hudItem hudDiff">{difficulty.toUpperCase()}</div>
-              <div className="hudItem hudTime">TIME: {timeLeft}s</div>
+              <div className="hudItem hudDiff" title="難易度">{difficulty.toUpperCase()}</div>
+              <div
+                className={`hudItem hudTime${timeLow ? " is-low" : ""}`}
+                aria-label={`残り時間 ${timeLeft}秒`}
+              >
+                <span className="hudLabel">残り</span>
+                {timeLeft}
+                <span className="hudUnit">秒</span>
+              </div>
               <div className="hudItem hudScore">
                 <ScoreText score={score} />
               </div>
-              <div className="hudItem hudMult">
+              <div className="hudItem hudMult" title="得点倍率（クイズ正解で上がる）">
+                <span className="hudLabel">倍率</span>
                 <MultiplierText multiplier={multiplierUi} />
               </div>
               {comboUi >= 2 && (
                 <div className={`hudItem hudCombo${feverOn ? " is-fever" : ""}`}>
-                  {feverOn ? "🔥 FEVER" : `COMBO x${comboUi}`}
+                  {feverOn ? "🔥FEVER ×2" : `${comboUi}コンボ`}
                 </div>
               )}
               <button
@@ -1946,154 +2025,156 @@ export default function Game() {
             />
 
             {phase === "idle" && (
-              <div className="overlay">
+              <div className="overlay is-flow">
                 <div className="overlayCard">
                   <div className="gStartGrid">
                     <div className="gStartLeft">
                       <div className="overlayTitle">{gameTitle}</div>
 
-                      {/* ✅ ゲスト名（プレイ前） */}
-                      {isGuest ? (
-                        <div style={{ marginBottom: 12 }}>
-                          <div style={{ fontWeight: 900, opacity: 0.92, marginBottom: 6 }}>
-                            ゲスト名（ランキング/クーポン表示に使用）
-                          </div>
+                      {/* ✅ 遊び方（ひと目で分かる3行） */}
+                      <ul className="gQuickRules">
+                        <li>
+                          <span className="ico" aria-hidden="true">↔</span>
+                          バーを左右に動かして、ボールを打ち返そう
+                        </li>
+                        <li>
+                          <span className="ico" aria-hidden="true">●</span>
+                          的に当てると得点。「?」の的は○×クイズ
+                        </li>
+                        <li>
+                          <span className="ico" aria-hidden="true">⏱</span>
+                          ボールを落とすか、{rules.timeSec}秒で終了
+                        </li>
+                      </ul>
 
-                          {!guestEditing ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                gap: 10,
-                                alignItems: "center",
-                                flexWrap: "wrap",
+                      {/* ① 名前 */}
+                      <div className={`gStep${needGuestName ? " is-current" : " is-done"}`}>
+                        <div className="gStepHead">
+                          <span className="gStepNum">1</span>
+                          <span className="gStepTitle">
+                            {isGuest ? "名前を決める" : "プレイヤー"}
+                          </span>
+                          <span className="gStepNote">ランキングに表示されます</span>
+                        </div>
+
+                        {!isGuest ? (
+                          <div className="gNameRow">
+                            <div className="gNameValue">{displayNameRef.current}</div>
+                            <span className="gStepOk">ログイン中</span>
+                          </div>
+                        ) : !guestEditing ? (
+                          <div className="gNameRow">
+                            <div className="gNameValue">{savedGuest || guestName || "ゲスト"}</div>
+                            <button
+                              type="button"
+                              className="gSmallBtn"
+                              onClick={() => {
+                                setGuestEditing(true);
+                                setGuestMsg(null);
                               }}
                             >
-                              <div style={{ fontWeight: 950, fontSize: 16 }}>
-                                {getSavedGuestName() ?? guestName ?? "ゲスト"}
-                              </div>
+                              変更
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <input
+                              className="gameNameInput"
+                              value={guestName}
+                              onChange={(e) => {
+                                setGuestName(e.target.value);
+                                setGuestMsg(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && !guestBusy) void confirmGuestName();
+                              }}
+                              placeholder="ニックネーム（1〜12文字）"
+                              maxLength={24}
+                              aria-label="ニックネーム"
+                            />
+                            <div className="gNameBtns">
                               <button
                                 type="button"
-                                className="overlayPrimary ghost"
-                                style={{ width: "auto", padding: "10px 12px" }}
-                                onClick={() => {
-                                  setGuestEditing(true);
-                                  setGuestMsg(null);
-                                }}
+                                className="gPrimaryBtn"
+                                disabled={guestBusy}
+                                onClick={() => void confirmGuestName()}
                               >
-                                変更
+                                {guestBusy ? (
+                                  <>
+                                    <span className="btn-spinner" />
+                                    確認中…
+                                  </>
+                                ) : (
+                                  "この名前で決定"
+                                )}
                               </button>
-                            </div>
-                          ) : (
-                            <>
-                              <input
-                                className="input gameNameInput"
-                                value={guestName}
-                                onChange={(e) => {
-                                  setGuestName(e.target.value);
-                                  setGuestMsg(null);
-                                }}
-                                placeholder="（1〜12文字）"
-                                style={{
-                                  width: "100%",
-                                  padding: "12px 12px",
-                                  borderRadius: 14,
-                                  border: "1px solid rgba(255,255,255,0.16)",
-                                  background: "rgba(255,255,255,0.06)",
-                                  color: "#fff",
-                                  fontWeight: 900,
-                                  outline: "none",
-                                }}
-                              />
-                              <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                              {savedGuest ? (
                                 <button
                                   type="button"
-                                  className="overlayPrimary"
-                                  style={{ width: "auto", padding: "10px 14px" }}
-                                  disabled={guestBusy}
-                                  onClick={() => void confirmGuestName()}
-                                >
-                                  {guestBusy ? <><span className="btn-spinner" />確認中…</> : "この名前で決定"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="overlayPrimary ghost"
-                                  style={{ width: "auto", padding: "10px 14px" }}
+                                  className="gSmallBtn"
                                   onClick={() => {
-                                    const saved = getSavedGuestName();
-                                    if (saved) {
-                                      setGuestName(saved);
-                                      setGuestEditing(false);
-                                      setGuestMsg(null);
-                                    } else {
-                                      setGuestMsg("名前を決めてください");
-                                    }
+                                    setGuestName(savedGuest);
+                                    setGuestEditing(false);
+                                    setGuestMsg(null);
                                   }}
                                 >
                                   キャンセル
                                 </button>
-                              </div>
-                            </>
-                          )}
-
-                          {guestMsg ? (
-                            <div style={{ marginTop: 8, fontSize: 12, fontWeight: 900, opacity: 0.85 }}>
-                              {guestMsg.startsWith("OK") ? (
-                                <span style={{ color: "rgba(150,255,180,0.95)" }}>{guestMsg}</span>
-                              ) : (
-                                <span style={{ color: "rgba(255,160,160,0.95)" }}>{guestMsg}</span>
-                              )}
+                              ) : null}
                             </div>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <div className="overlayText center" style={{ marginBottom: 12 }}>
-                          ログイン中：{displayNameRef.current}
-                        </div>
-                      )}
+                          </>
+                        )}
 
-                      <div className="overlayText center">難易度を選んで START</div>
-
-                      <div className="overlayRow">
-                        <button
-                          type="button"
-                          className={difficulty === "easy" ? "diffBtn on" : "diffBtn"}
-                          onClick={() => setDifficulty("easy")}
-                        >
-                          EASY
-                        </button>
-                        <button
-                          type="button"
-                          className={difficulty === "normal" ? "diffBtn on" : "diffBtn"}
-                          onClick={() => setDifficulty("normal")}
-                        >
-                          NORMAL
-                        </button>
-                        <button
-                          type="button"
-                          className={difficulty === "hard" ? "diffBtn on" : "diffBtn"}
-                          onClick={() => setDifficulty("hard")}
-                        >
-                          HARD
-                        </button>
+                        {guestMsg ? (
+                          <div
+                            className={`gNameMsg${guestMsg.startsWith("OK") ? " ok" : " ng"}`}
+                            role={guestMsg.startsWith("OK") ? "status" : "alert"}
+                          >
+                            {guestMsg}
+                          </div>
+                        ) : null}
                       </div>
 
-                      <div className="diffDesc">{DIFF_DESC[difficulty]}</div>
+                      {/* ② 難易度 */}
+                      <div className="gStep">
+                        <div className="gStepHead">
+                          <span className="gStepNum">2</span>
+                          <span className="gStepTitle">難易度を選ぶ</span>
+                        </div>
+                        <div className="gDiffRow" role="radiogroup" aria-label="難易度">
+                          {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              role="radio"
+                              aria-checked={difficulty === d}
+                              className={`diffBtn diff-${d}${difficulty === d ? " on" : ""}`}
+                              onClick={() => setDifficulty(d)}
+                            >
+                              <span className="diffEn">{d.toUpperCase()}</span>
+                              <span className="diffJa">{DIFF_LABEL_JA[d]}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="diffDesc">{DIFF_DESC[difficulty]}</div>
+                      </div>
 
+                      {/* ③ START */}
                       <button
                         type="button"
-                        className="overlayPrimary"
+                        className="gStartBtn"
                         onClick={() => void startGameFlow()}
-                        disabled={isGuest && (guestEditing || !(getSavedGuestName() ?? "").trim())}
+                        disabled={needGuestName}
                       >
-                        START
+                        ▶ START
                       </button>
 
-                      {isGuest && (guestEditing || !(getSavedGuestName() ?? "").trim()) ? (
-                        <div className="overlayHint" style={{ color: "rgba(255,170,170,0.95)" }}>
-                          ※ゲスト名を決定してからSTARTできます
-                        </div>
+                      {needGuestName ? (
+                        <div className="overlayHint warn">先に ① の名前を決めてください</div>
                       ) : (
-                        <div className="overlayHint">操作：左右キー / スワイプ</div>
+                        <div className="overlayHint">
+                          操作：スマホは画面をスワイプ／パソコンは ← → キー
+                        </div>
                       )}
                     </div>
 
@@ -2107,30 +2188,58 @@ export default function Game() {
 
             {phase === "quiz_prompt" && activeQuiz && (
               <div className="overlay">
-                <div className="overlayCard">
+                <div className="overlayCard gQuizCard">
                   <div className="overlayTitle">○×クイズ</div>
                   <div className="overlayText quizQuestion">{quizText}</div>
                   <div className="quizLegend">
-                    <span className="quizLegendO">◯ 正しいと思う</span>
-                    <span className="quizLegendX">✕ ちがうと思う</span>
+                    <span className="quizLegendX">✕ ちがう（左をタップ）</span>
+                    <span className="quizLegendO">◯ 正しい（右をタップ）</span>
                   </div>
-                  <button type="button" className="overlayPrimary" onClick={onQuizConfirm}>
-                    クイズ開始
+                  <div className="gQuizRule">
+                    正解：<b>+{Math.round(rules.quizCorrectBase * multiplierUi)}点</b>・倍率アップ／
+                    不正解：<b>-{Math.abs(rules.quizWrongPenalty)}点</b>
+                  </div>
+                  <button type="button" className="gStartBtn" onClick={onQuizConfirm}>
+                    答える
                   </button>
-                  <div className="overlayHint">◯×をタップして答えよう</div>
                 </div>
               </div>
             )}
 
-            {(phase === "gameover" || phase === "timeup") && (
-              <div className="overlay">
-                <div className="overlayCard">
+            {isOver && (
+              <div className="overlay is-flow">
+                <div className="overlayCard gResultCard">
+                  <div className="gResultReason">
+                    {phase === "gameover" ? "ボールを落としました" : "時間切れ！"}
+                  </div>
                   <div className="overlayTitle">{phase === "gameover" ? "GAME OVER" : "TIME UP"}</div>
-                  <div className="overlayText center">SCORE: {score}</div>
+
+                  <div className="gResultScore">
+                    <div className="gResultScoreLabel">
+                      スコア（{difficulty.toUpperCase()}）
+                    </div>
+                    <div className="gResultScoreValue">{score.toLocaleString("ja-JP")}</div>
+                  </div>
 
                   {couponUi.status === "issuing" && (
-                    <div className="overlayText center" style={{ marginTop: 12 }}>
-                      クーポン発行中…
+                    <div className="gResultNote" role="status">
+                      <span className="btn-spinner" />
+                      クーポンを発行しています…
+                    </div>
+                  )}
+
+                  {couponUi.status === "already" && (
+                    <div className="gResultNote">
+                      この報酬は、この端末ですでに受け取り済みです。
+                      <button type="button" className="gLinkBtn" onClick={() => nav("/game/coupons")}>
+                        獲得クーポンを見る
+                      </button>
+                    </div>
+                  )}
+
+                  {couponUi.status === "error" && (
+                    <div className="gResultNote ng" role="alert">
+                      クーポンを発行できませんでした。お手数ですが、この画面のままお店のスタッフにお知らせください。
                     </div>
                   )}
 
@@ -2146,8 +2255,7 @@ export default function Game() {
                           <div className="gGotCodeValue">{couponUi.coupon.coupon_code}</div>
                           <button
                             type="button"
-                            className="overlayPrimary"
-                            style={{ width: "auto", padding: "8px 16px", marginTop: 8 }}
+                            className="gSmallBtn"
                             onClick={() => void copyGotCode(couponUi.coupon.coupon_code ?? "")}
                           >
                             {codeCopied ? "コピーしました ✓" : "コードをコピー"}
@@ -2155,21 +2263,31 @@ export default function Game() {
                           <div className="gGotCodeHint">お会計のクーポン欄に入力すると割引が受けられます</div>
                         </div>
                       ) : (
-                        <div className="gGotCodeHint">獲得したクーポンからQRコードを表示できます</div>
+                        <div className="gGotCodeHint">獲得クーポン一覧からQRコードを表示できます</div>
                       )}
-                      <button type="button" className="overlayPrimary" onClick={() => nav("/game/coupons")}>
+                      <button type="button" className="gStartBtn" onClick={() => nav("/game/coupons")}>
                         獲得クーポン一覧を見る
                       </button>
                     </div>
                   ) : null}
 
+                  {/* ✅ 次の報酬まであと何点か */}
+                  {couponUi.status !== "issuing" && nextReward ? (
+                    <div className="gNextReward">
+                      次の報酬まで あと <b>{(Number(nextReward.score_threshold) - score).toLocaleString("ja-JP")}点</b>
+                      <div className="gNextRewardName">
+                        {nextReward.score_threshold}点で「{nextReward.coupon_title || "報酬"}」
+                      </div>
+                    </div>
+                  ) : null}
+
                   {!lockEndButtons && (
-                    <div className="overlayRow" style={{ marginTop: 14 }}>
-                      <button type="button" className="overlayPrimary ghost" onClick={() => resetGame(false)}>
-                        TOP（ゲーム最初へ）
+                    <div className="gResultBtns">
+                      <button type="button" className="gStartBtn" onClick={() => void startGameFlow()}>
+                        もう一度あそぶ
                       </button>
-                      <button type="button" className="overlayPrimary" onClick={() => void startGameFlow()}>
-                        もう一度
+                      <button type="button" className="gSmallBtn wide" onClick={() => resetGame(false)}>
+                        最初の画面へ（難易度を変える）
                       </button>
                     </div>
                   )}
@@ -2184,77 +2302,88 @@ export default function Game() {
               <div className="gSectionHead">
                 <div className="gSectionTitle">スコア達成で報酬ゲット</div>
                 <div className="gSectionSub">
-                  {difficulty.toUpperCase()} で達成できる報酬（報酬ごとに端末1回）
+                  {difficulty.toUpperCase()}（{DIFF_LABEL_JA[difficulty]}）でもらえる報酬・報酬ごとに1端末1回
                 </div>
               </div>
 
               {rewardLoading ? (
                 <Loading variant="compact" />
               ) : rewardErr ? (
-                <div className="gSectionErr">取得失敗：{rewardErr}</div>
-              ) : rewardRows.filter((r) => {
-                  if (rewardHideIds.has(r.id)) return false; // 期限切れは非表示
-                  const d = String(r.difficulty ?? "any").trim().toLowerCase();
-                  return !d || d === "any" || d === difficulty;
-                }).length === 0 ? (
-                <div className="gSectionInfo">この難易度で配布中の報酬はありません</div>
+                <LoadError onRetry={() => setRewardReloadKey((k) => k + 1)} />
+              ) : visibleRewards.length === 0 ? (
+                <div className="gSectionInfo">この難易度で配布中の報酬は、今はありません。</div>
               ) : (
                 <ul className="gRewardList">
-                  {rewardRows
-                    .filter((r) => {
-                      if (rewardHideIds.has(r.id)) return false; // 期限切れは非表示
-                      const d = String(r.difficulty ?? "any").trim().toLowerCase();
-                      return !d || d === "any" || d === difficulty;
-                    })
-                    .slice()
-                    .sort((a, b) => Number(a.score_threshold) - Number(b.score_threshold))
-                    .map((r) => (
-                      <li key={r.id}>
-                        <button
-                          type="button"
-                          className="gRewardItemBtn"
-                          onClick={() => nav(`/game/reward/${r.id}`)}
-                        >
-                          <span className="badge">{r.score_threshold}点</span>
-                          <span className="gRewardDiff">{rewardDiffLabel(r.difficulty)}</span>
-                          {rewardSoonIds.has(r.id) ? (
-                            <span className="gRewardDiff gRewardOut">開始前</span>
-                          ) : null}
-                          {r.coupon_title || "（タイトル未設定）"}
-                        </button>
-                      </li>
-                    ))}
+                  {visibleRewards.map((r) => (
+                    <li key={r.id}>
+                      <button
+                        type="button"
+                        className="gRewardItemBtn"
+                        onClick={() => nav(`/game/reward/${r.id}`)}
+                      >
+                        <span className="gRewardPts">
+                          <b>{Number(r.score_threshold).toLocaleString("ja-JP")}</b>点〜
+                        </span>
+                        <span className="gRewardBody">
+                          <span className="gRewardTitle">{r.coupon_title || "（タイトル未設定）"}</span>
+                          <span className="gRewardMeta">
+                            <span className="gRewardDiff">{rewardDiffLabel(r.difficulty)}</span>
+                            {rewardSoonIds.has(r.id) ? (
+                              <span className="gRewardDiff gRewardOut">開始前</span>
+                            ) : null}
+                            {r.store_name ? <span className="gRewardStore">{r.store_name}</span> : null}
+                          </span>
+                        </span>
+                        <span className="gRewardArrow" aria-hidden="true">›</span>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
-
-              <div className="gSectionNote">※報酬は「coupon_rewards」の設定がそのまま表示されます</div>
             </div>
 
             <div className="gSectionCard">
               <div className="gSectionHead">
                 <div className="gSectionTitle">遊び方</div>
-                <div className="gSectionSub">操作・ルール</div>
+                <div className="gSectionSub">1回 {rules.timeSec}秒</div>
               </div>
 
               <div className="gHowto">
                 <div className="step">
                   <div className="n">1</div>
-                  <div className="t">左右キー / スワイプでバーを動かしてボールを落とさない</div>
+                  <div className="t">
+                    <b>バーを動かす</b>
+                    スマホは画面を左右にスワイプ、パソコンは ← → キー。ボールを下に落とすと終了です。
+                  </div>
                 </div>
                 <div className="step">
                   <div className="n">2</div>
-                  <div className="t">「?」に当たると○×クイズ！ボールで○/×に当てて回答</div>
+                  <div className="t">
+                    <b>的（がん細胞）に当てる</b>
+                    当てるたびに得点。白い輪つきのオレンジの的（NORMAL・HARD）は2回当てると壊れます。全部壊すとボーナス！
+                  </div>
                 </div>
                 <div className="step">
                   <div className="n">3</div>
-                  <div className="t">高スコアで報酬が出たら「詳細を確認する」からQRを表示</div>
+                  <div className="t">
+                    <b>コンボでFEVER</b>
+                    ボールを落とさず{FEVER_AT}個続けて壊すと{FEVER_SEC}秒間「FEVER」で得点が{FEVER_MULT}倍。
+                  </div>
                 </div>
-              </div>
-
-              <div className="gHowtoImgs">
-                <div className="gHowtoImgPh">ここに説明画像①（後で差し替え）</div>
-                <div className="gHowtoImgPh">ここに説明画像②（後で差し替え）</div>
-                <div className="gHowtoImgPh">ここに説明画像③（後で差し替え）</div>
+                <div className="step">
+                  <div className="n">4</div>
+                  <div className="t">
+                    <b>「?」の的は○×クイズ</b>
+                    画面の左（✕ ちがう）か右（◯ 正しい）をタップして回答。正解すると倍率が上がり、その後の得点が増えます。
+                  </div>
+                </div>
+                <div className="step">
+                  <div className="n">5</div>
+                  <div className="t">
+                    <b>スコアで報酬ゲット</b>
+                    条件の点数を超えると、終了画面でクーポンがもらえます。「獲得クーポン一覧」からいつでも確認できます。
+                  </div>
+                </div>
               </div>
             </div>
 
