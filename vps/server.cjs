@@ -4,7 +4,6 @@
  * - /api/create-paypay-order
  * - /api/confirm-paypay-payment
  * - /api/paypay-status
- * - /api/send-admin-order-email
  * - /api/send-buyer-order-email
  * - /api/send-contact-email
  * - /api/cancel-paypay-order       （未払い注文の取消）
@@ -27,7 +26,6 @@
  *  - EMAILJS_PUBLIC_KEY
  *  - EMAILJS_PRIVATE_KEY
  *  - EMAILJS_TEMPLATE_ID                 （購入者向けテンプレ）
- *  - EMAILJS_ADMIN_TEMPLATE_ID (任意)    （管理者向けテンプレ。無ければTEMPLATE_IDを使う）
  *  - EMAILJS_CONTACT_TEMPLATE_ID         （お問い合わせテンプレ）
  */
 
@@ -372,6 +370,35 @@ async function computeCouponDiscount(sb, opts) {
   return { ok: true, discount: Math.max(0, discount) };
 }
 
+// ポイントの「使える残高」＝財布の残高 − 支払い待ちの別注文で使う予定のポイント
+// ポイントは支払い完了時に引くため、支払い待ちの注文の分を差し引かないと同じポイントを二重に使えてしまう
+const POINTS_RESERVE_WINDOW_MS = 6 * 60 * 60 * 1000; // 自動確定（sweep）が見る期間と同じ
+async function getAvailablePoints(sb, userId, excludeOrderId) {
+  const { data: w, error: wErr } = await sb
+    .from("points_wallet")
+    .select("balance")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (wErr) throw wErr;
+  const balance = Math.max(0, Math.floor(Number(w?.balance || 0)));
+
+  let q = sb
+    .from("orders")
+    .select("id,points_used")
+    .eq("user_id", userId)
+    .in("status", ["pending", "created", "finalizing"])
+    .gt("points_used", 0)
+    .gte("created_at", new Date(Date.now() - POINTS_RESERVE_WINDOW_MS).toISOString());
+  if (excludeOrderId) q = q.neq("id", excludeOrderId);
+  const { data: pend, error: pErr } = await q;
+  if (pErr) throw pErr;
+  const reserved = (pend || []).reduce((s, o) => s + Math.max(0, Math.floor(Number(o.points_used || 0))), 0);
+
+  return Math.max(0, balance - reserved);
+}
+
 app.post("/api/create-paypay-order", async (req, res) => {
   try {
     const missing = envMissing([
@@ -537,15 +564,10 @@ app.post("/api/create-paypay-order", async (req, res) => {
     if (!userId) {
       pointsUsed = 0;
     } else if (pointsUsed > 0) {
-      const { data: w } = await sb
-        .from("points_wallet")
-        .select("balance")
-        .eq("user_id", userId)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const balance = Math.max(0, Math.floor(Number(w?.balance || 0)));
-      if (pointsUsed > balance) {
+      // 支払い待ちの別注文で使う予定のポイントは差し引いて判定する
+      // （ポイントは支払い完了時に引くため、同時に複数注文すると二重に使えてしまうのを防ぐ）
+      const available = await getAvailablePoints(sb, userId, null);
+      if (pointsUsed > available) {
         return res.status(400).json({
           ok: false,
           status: "POINTS_EXCEEDED",
@@ -604,6 +626,24 @@ app.post("/api/create-paypay-order", async (req, res) => {
     }
 
     const orderId = orderRow.id;
+
+    // 1.5) ポイント使用の再確認（同時に作られた注文があっても残高を超えないように、作成後にもう一度確かめる）
+    if (pointsUsed > 0 && userId) {
+      let available = -1;
+      try {
+        available = await getAvailablePoints(sb, userId, orderId);
+      } catch (ePt) {
+        console.error("[POINTS_RECHECK_ERR]", ePt && ePt.message);
+      }
+      if (pointsUsed > available) {
+        await sb.from("orders").delete().eq("id", orderId);
+        return res.status(400).json({
+          ok: false,
+          status: "POINTS_EXCEEDED",
+          message: "ポイント残高が足りません。支払い待ちの注文がある場合は、取り消すか支払いを済ませてからお試しください。",
+        });
+      }
+    }
 
     // 2) order_items（あれば）
     if (items.length) {
@@ -778,14 +818,24 @@ app.post("/api/confirm-paypay-payment", async (req, res) => {
     const paypayStatus = extractPayPayStatus(body);
 
     if (paypayStatus === "COMPLETED") {
-      await finalizePaidOrder(sb, order);
-      return res.json({
-        ok: true,
-        paid: true,
-        status: "paid",
-        paypayStatus,
-        orderDbId: order.id,
-      });
+      // 確定できた（または別の処理が確定中）のときだけ「支払い済み」と返す
+      const after = await finalizePaidOrder(sb, order);
+      if (after === "paid" || after === "finalizing") {
+        return res.json({
+          ok: true,
+          paid: true,
+          status: "paid",
+          paypayStatus,
+          orderDbId: order.id,
+        });
+      }
+      console.error("[CONFIRM_NOT_FINALIZED]", order.id, after);
+      return res.json({ ok: true, paid: false, status: after || "UNKNOWN", paypayStatus, orderDbId: order.id });
+    }
+
+    // 取り消し済み・失敗の注文は、その状態をそのまま返す（支払い待ちと区別する）
+    if (st === "canceled" || st === "failed") {
+      return res.json({ ok: true, paid: false, status: st, paypayStatus, orderDbId: order.id });
     }
 
     // まだ待ち
@@ -826,65 +876,8 @@ app.post("/api/paypay-status", async (req, res) => {
   }
 });
 
-// =====================
-// send-admin-order-email
-// （dist側や過去コードで呼ばれてたやつ用）
-// body: { orderId, buyerName, itemsText, totalText, to_email }
-// =====================
-app.post("/api/send-admin-order-email", async (req, res) => {
-  try {
-    const need = ["EMAILJS_SERVICE_ID", "EMAILJS_PUBLIC_KEY", "EMAILJS_PRIVATE_KEY"];
-    const missing = envMissing(need);
-    if (missing.length) return res.status(500).json({ ok: false, status: "ENV_MISSING", missing });
-
-    const {
-      orderId = "",
-      buyerName = "",
-      itemsText = "",
-      totalText = "",
-      to_email = "",
-    } = req.body || {};
-
-    const toEmail = String(to_email || "").trim();
-    if (!toEmail) return res.status(400).json({ ok: false, status: "MISSING_TO_EMAIL" });
-
-    const templateId =
-      (process.env.EMAILJS_ADMIN_TEMPLATE_ID || "").trim() ||
-      (process.env.EMAILJS_TEMPLATE_ID || "").trim();
-
-    if (!templateId) {
-      return res.status(500).json({ ok: false, status: "ENV_MISSING", missing: ["EMAILJS_TEMPLATE_ID"] });
-    }
-
-    const payload = {
-      service_id: process.env.EMAILJS_SERVICE_ID,
-      template_id: templateId,
-      user_id: process.env.EMAILJS_PUBLIC_KEY,
-      accessToken: process.env.EMAILJS_PRIVATE_KEY,
-      template_params: {
-        to_email: toEmail,
-        buyer_name: String(buyerName || "お客様").trim(),
-        order_id: String(orderId || "").trim(),
-        items_text: String(itemsText || "（明細なし）"),
-        total_text: String(totalText || ""),
-      },
-    };
-
-    const r = await safeFetch("https://api.emailjs.com/api/v1.0/email/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    const text = await r.text();
-    if (!r.ok) return res.status(500).json({ ok: false, status: "EMAILJS_FAILED", detail: text });
-
-    return res.json({ ok: true, status: "SENT" });
-  } catch (e) {
-    console.error("send-admin-order-email fatal:", e);
-    return res.status(500).json({ ok: false, status: "ERROR", message: String(e?.message || e) });
-  }
-});
+// （/api/send-admin-order-email は廃止：認証なしで任意の宛先・本文のメールを送れてしまうため。
+//   管理者への通知は Vercel の /api/send-admin-shipping-email が行う）
 
 // =====================
 // send-buyer-order-email（PurchaseComplete.tsx から呼ばれる）
@@ -1068,35 +1061,97 @@ app.post("/api/send-contact-email", async (req, res) => {
 // ブラウザが戻り画面に帰れなくても、VPSが裏でPayPayの状態を監視して支払い完了を
 // 検知したら paid反映・在庫減算・ポイント付与・購入者メールを自動実行する
 // ============================================================================
-async function finalizePaidOrder(sb, order) {
-  if (order && String(order.status || "").toLowerCase() === "paid") return order.id;
-  const orderId = order.id;
+// 確定処理中の注文（このプロセス内）。戻り画面と裏の自動確定が同じ注文を同時に処理しないようにする
+const finalizingNow = new Set();
 
-  // ✅ 二重確定防止：pending/created → finalizing にできた1回だけが確定処理を行う
-  //    （戻り画面のポーリングと裏のスイープが重なっても在庫を二重に減らさない）
-  const { data: claimed, error: claimErr } = await sb
+// 確定処理の対象にできる注文の状態
+//  ・pending / created … 支払い待ち
+//  ・canceled（利用者が取り消し、まだ支払い・返金・管理者キャンセルの記録がないもの）
+//      … 取り消しの直前・直後に PayPay 側で支払いが完了していた場合、代金は受け取っているので注文を有効に戻す
+async function claimForFinalize(sb, orderId) {
+  const { data: a, error: aErr } = await sb
     .from("orders")
     .update({ status: "finalizing" })
     .eq("id", orderId)
     .in("status", ["pending", "created"])
     .select("id");
-  if (claimErr) {
-    console.error("[FINALIZE_LOCK_ERR]", claimErr.message);
-    return orderId;
-  }
-  if (!claimed || claimed.length === 0) {
-    console.log("[FINALIZE_SKIP] already finalizing/paid:", orderId);
-    return orderId;
-  }
+  if (aErr) throw aErr;
+  if (a && a.length) return true;
 
-  // ---- 確定処理（在庫・ロットを先に、paid 反映は最後） ----
-  let paidOk = false;
+  const { data: b, error: bErr } = await sb
+    .from("orders")
+    .update({ status: "finalizing" })
+    .eq("id", orderId)
+    .eq("status", "canceled")
+    .is("paid_at", null)
+    .is("canceled_by", null)
+    .is("refund_id", null)
+    .select("id");
+  if (bErr) throw bErr;
+  if (b && b.length) {
+    console.warn("[FINALIZE_FROM_CANCELED] 利用者が取り消した注文で支払い完了を検知。注文を有効に戻します:", orderId);
+    return true;
+  }
+  return false;
+}
+
+// paid への更新（失敗したら数回やり直す。在庫はもう減らしているので pending には戻さない）
+async function markPaid(sb, orderId) {
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await sb
+      .from("orders")
+      .update({ status: "paid", paid_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .eq("status", "finalizing")
+      .select("id");
+    if (!error && data && data.length) return true;
+    if (error) console.error("[FINALIZE_PAID_UPDATE_ERR]", orderId, `try ${i + 1}`, error.message);
+    else {
+      // すでに paid 等になっている（別経路で更新済み）
+      const { data: cur } = await sb.from("orders").select("status").eq("id", orderId).maybeSingle();
+      if (String(cur?.status || "").toLowerCase() === "paid") return true;
+    }
+    await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+  }
+  return false;
+}
+
+async function currentStatus(sb, orderId) {
+  const { data } = await sb.from("orders").select("status").eq("id", orderId).maybeSingle();
+  return String(data?.status || "").toLowerCase();
+}
+
+// 戻り値：確定処理のあとの注文の状態（"paid" / "finalizing" / "canceled" など）
+async function finalizePaidOrder(sb, order) {
+  if (order && String(order.status || "").toLowerCase() === "paid") return "paid";
+  const orderId = order.id;
+  if (finalizingNow.has(orderId)) return "finalizing";
+  finalizingNow.add(orderId);
   try {
+    // ✅ 二重確定防止：finalizing にできた1回だけが確定処理を行う
+    //    （戻り画面のポーリングと裏のスイープが重なっても在庫を二重に減らさない）
+    let claimed = false;
+    try {
+      claimed = await claimForFinalize(sb, orderId);
+    } catch (claimErr) {
+      console.error("[FINALIZE_LOCK_ERR]", claimErr && claimErr.message);
+      return await currentStatus(sb, orderId);
+    }
+    if (!claimed) {
+      console.log("[FINALIZE_SKIP] already finalizing/paid:", orderId);
+      return await currentStatus(sb, orderId);
+    }
+
+    // ---- 確定処理（在庫・ロットを先に、paid 反映は最後） ----
     // 在庫減算（ロット消費より前。ロット減算時に在庫が同期されるため）
     try {
       const { data: oi } = await sb.from("order_items").select("product_id,quantity").eq("order_id", orderId);
       for (const it of oi || []) {
-        await sb.rpc("decrement_stock", { p_product_id: Number(it.product_id), p_qty: Number(it.quantity) });
+        const { error: sErr } = await sb.rpc("decrement_stock", {
+          p_product_id: Number(it.product_id),
+          p_qty: Number(it.quantity),
+        });
+        if (sErr) console.error("[STOCK_DEDUCT_ERR]", orderId, it.product_id, sErr.message);
       }
     } catch (eStock) {
       console.error("[STOCK_DEDUCT_ERR]", eStock && eStock.message);
@@ -1104,22 +1159,29 @@ async function finalizePaidOrder(sb, order) {
 
     // 入荷ロット消費（トリガでも走るが冪等）
     try {
-      await sb.rpc("consume_lots_for_order", { p_order_id: orderId });
+      const { error: lotErr } = await sb.rpc("consume_lots_for_order", { p_order_id: orderId });
+      if (lotErr) console.error("[LOT_CONSUME_ERR]", orderId, lotErr.message);
     } catch (eLot) {
       console.error("[LOT_CONSUME_ERR]", eLot && eLot.message);
     }
 
     // paid 反映（在庫・ロット処理のあとに確定）
-    await sb.from("orders").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", orderId);
-    paidOk = true;
-  } catch (eFinalize) {
-    console.error("[FINALIZE_ERR]", eFinalize && eFinalize.message);
-    await sb.from("orders").update({ status: "pending" }).eq("id", orderId).then(
-      () => {},
-      () => {}
-    );
+    if (!(await markPaid(sb, orderId))) {
+      // finalizing のまま残る。裏の自動確定（sweepStuckFinalizing）が paid への更新をやり直す
+      console.error("[FINALIZE_PAID_FAILED] status stays finalizing; will retry in sweep:", orderId);
+      return "finalizing";
+    }
+
+    await afterPaid(sb, order);
+    return "paid";
+  } finally {
+    finalizingNow.delete(orderId);
   }
-  if (!paidOk) return orderId;
+}
+
+// paid になったあとの処理（どれも注文ID単位で冪等）
+async function afterPaid(sb, order) {
+  const orderId = order.id;
 
   // クーポン使用回数・1人あたり上限の記録（注文ID単位で冪等）
   // これが無いと PayPay 決済のクーポンが used_count に反映されない
@@ -1137,7 +1199,7 @@ async function finalizePaidOrder(sb, order) {
   if (Number(order.points_used || 0) > 0) {
     try {
       const rU = await sb.rpc("points_use_for_order", { p_order_id: orderId, p_points: Number(order.points_used) });
-      if (rU.error) console.error("[POINTS_USE_ERR]", rU.error.message);
+      if (rU.error) console.error("[POINTS_USE_ERR]", orderId, rU.error.message);
     } catch (ePt) {
       console.error("[POINTS_USE_ERR]", ePt && ePt.message);
     }
@@ -1170,8 +1232,35 @@ async function finalizePaidOrder(sb, order) {
   } catch (eMail) {
     console.error("[MAIL_FINALIZE_ERR]", eMail && eMail.message);
   }
+}
 
-  return orderId;
+// finalizing のまま残った注文（paid への更新に失敗した・処理中にプロセスが落ちた）を paid にやり直す
+// 在庫・ロットはもう減らしてあるので、ここでは paid 反映とその後の処理だけを行う
+const STUCK_FINALIZING_MS = 3 * 60 * 1000;
+async function sweepStuckFinalizing(sb, since) {
+  const { data: stuck, error } = await sb
+    .from("orders_view")
+    .select("id,status,user_id,points_used,paypay_return_token,created_at")
+    .eq("status", "finalizing")
+    .gte("created_at", since)
+    .lte("created_at", new Date(Date.now() - STUCK_FINALIZING_MS).toISOString())
+    .limit(20);
+  if (error) {
+    console.error("[SWEEP_STUCK_ERR]", error.message);
+    return;
+  }
+  for (const o of stuck || []) {
+    if (finalizingNow.has(o.id)) continue;
+    finalizingNow.add(o.id);
+    try {
+      console.warn("[SWEEP_STUCK] finalizing order -> paid:", o.id);
+      if (await markPaid(sb, o.id)) await afterPaid(sb, o);
+    } catch (e) {
+      console.error("[SWEEP_STUCK_ITEM_ERR]", o.id, e && e.message);
+    } finally {
+      finalizingNow.delete(o.id);
+    }
+  }
 }
 
 let sweepRunning = false;
@@ -1183,9 +1272,10 @@ async function sweepPendingOrders() {
     configurePayPay();
     const sb = supabaseAdmin();
     const since = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+    const cols = "id,status,user_id,points_used,paypay_merchant_payment_id,paypay_return_token,created_at";
     const { data: pend, error } = await sb
       .from("orders_view")
-      .select("id,status,user_id,points_used,paypay_merchant_payment_id,paypay_return_token,created_at")
+      .select(cols)
       .eq("status", "pending")
       .gte("created_at", since)
       .limit(20);
@@ -1193,18 +1283,36 @@ async function sweepPendingOrders() {
       console.error("[SWEEP_ERR]", error.message);
       return;
     }
-    for (const o of pend || []) {
+
+    // 利用者が取り消した注文も、取り消しと入れ違いで支払いが完了していないか確認する
+    // （管理者キャンセル・返金済み・支払い記録ありの注文は対象外）
+    const { data: userCanceled, error: cErr } = await sb
+      .from("orders_view")
+      .select(cols)
+      .eq("status", "canceled")
+      .eq("payment_method", "paypay")
+      .is("paid_at", null)
+      .is("canceled_by", null)
+      .is("refund_id", null)
+      .gte("created_at", since)
+      .limit(20);
+    if (cErr) console.error("[SWEEP_CANCELED_ERR]", cErr.message);
+
+    for (const o of [...(pend || []), ...(userCanceled || [])]) {
       const mpid = String(o.paypay_merchant_payment_id || "");
       if (!mpid) continue;
       try {
         const body = await paypayGetDetails(mpid);
         if (extractPayPayStatus(body) !== "COMPLETED") continue;
-        console.log("[SWEEP] order paid detected:", o.id);
+        console.log("[SWEEP] order paid detected:", o.id, o.status);
         await finalizePaidOrder(sb, o);
       } catch (eI) {
-        console.error("[SWEEP_ITEM_ERR]", o.id, eI && eI.message);
+        // 取り消し済みの注文は PayPay 側で見つからない／期限切れのことが多いので静かに無視
+        if (String(o.status) !== "canceled") console.error("[SWEEP_ITEM_ERR]", o.id, eI && eI.message);
       }
     }
+
+    await sweepStuckFinalizing(sb, since);
   } catch (e) {
     console.error("[SWEEP_FATAL]", e && e.message);
   } finally {
@@ -1571,8 +1679,12 @@ app.post("/api/cancel-paypay-order", async (req, res) => {
       try {
         const body = await paypayGetDetails(mpid);
         if (extractPayPayStatus(body) === "COMPLETED") {
-          await finalizePaidOrder(sb, order);
-          return res.json({ ok: true, status: "paid", paid: true });
+          const after = await finalizePaidOrder(sb, order);
+          if (after === "paid" || after === "finalizing") {
+            return res.json({ ok: true, status: "paid", paid: true });
+          }
+          console.error("[CANCEL_NOT_FINALIZED]", orderId, after);
+          return res.json({ ok: true, status: after || "unknown", paid: false });
         }
       } catch (eChk) {
         console.error("[CANCEL_CHECK_ERR]", eChk && eChk.message);

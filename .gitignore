@@ -29,3 +29,7 @@ dist-ssr
 firmware/*/src/config.h
 firmware/*/.pio
 firmware/*/.vscode
+
+# 秘密情報（service role キーなど）は絶対にコミットしない
+.edge-secrets.env
+*.env
