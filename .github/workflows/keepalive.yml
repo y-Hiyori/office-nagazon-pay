@@ -3,8 +3,8 @@ name: keepalive
 # ==================================================================
 # すべてターミナルだけで完結する版（各サービスの画面設定が不要）
 #
-#   このリポジトリには .env（VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）が
-#   含まれているので、Secrets を登録しなくてもそのまま接続情報を読み取れます。
+#   接続キーはリポジトリに置かない。Supabase へのクエリは Vercel の API
+#   （/api/guard-event）にサーバー側で DB を読ませて発生させるので、Secrets の登録も不要です。
 #
 #   ・Supabase（無料プラン）: 7日間アクティビティが少ないと一時停止 → 毎日クエリを投げる
 #   ・GitHub Actions 自身 : 公開リポジトリは60日間リポジトリ活動が無いと予約実行が止まる
@@ -32,40 +32,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 接続情報を .env から読み取る
+      - name: Supabase に実クエリを投げる（Vercel の API 経由で DB を読む）
         run: |
           set -euo pipefail
-          if [ ! -f .env ]; then
-            echo "::error::.env が見つかりません。リポジトリ内の .env を確認してください"
-            exit 1
-          fi
-          read_env() {
-            grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
-          }
-          URL_VAL="$(read_env VITE_SUPABASE_URL)"
-          KEY_VAL="$(read_env VITE_SUPABASE_ANON_KEY)"
-          if [ -z "$URL_VAL" ] || [ -z "$KEY_VAL" ]; then
-            echo "::error::.env に VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY が見つかりません"
-            exit 1
-          fi
-          {
-            echo "SUPABASE_URL=$URL_VAL"
-            echo "SUPABASE_ANON_KEY=$KEY_VAL"
-          } >> "$GITHUB_ENV"
-          echo "接続先: $URL_VAL"
-
-      - name: Supabase に実クエリを投げる（DBアクティビティを作る）
-        run: |
-          set -euo pipefail
-          TARGET="${SUPABASE_URL%/}/rest/v1/products?select=id&limit=1"
-          CODE=$(curl -sS -o /tmp/res.json -w '%{http_code}' "$TARGET" \
-            -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
-          echo "supabase: HTTP ${CODE}"
+          # /api/guard-event はサーバー側（service role）で guard_settings を読んでから合言葉を確かめる。
+          # 合言葉が違えば 401 BAD_TOKEN、DB を読めなければ 500 SETTINGS_NOT_FOUND を返すので、
+          # 401 なら「DB へのクエリが成功した」ことになる。キーをリポジトリに置く必要がない。
+          CODE=$(curl -sS -o /tmp/res.json -w '%{http_code}' \
+            "https://office-nagazon-pay.vercel.app/api/guard-event?token=keepalive")
+          echo "supabase (via vercel api): HTTP ${CODE}"
           head -c 200 /tmp/res.json || true
           echo
           case "$CODE" in
-            200|206) ;;
+            401) ;;
             *) echo "::error::Supabase へのクエリに失敗しました (HTTP ${CODE})"; exit 1 ;;
           esac
 
