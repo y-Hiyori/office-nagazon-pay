@@ -429,7 +429,19 @@ app.post("/api/create-paypay-order", async (req, res) => {
     const buyerBuilding = (req.body?.building ?? null) ? String(req.body.building) : null;
     const fulfillmentType = String(req.body?.fulfillmentType || "").trim() === "shipping" ? "shipping" : "pickup";
 
-    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    // 同じ商品が複数の行に分かれていたら1行にまとめる
+    // （行ごとに在庫・購入上限・セール残数を確かめると、分けて送るだけでチェックをすり抜けられるため）
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const mergedMap = new Map();
+    for (const it of rawItems) {
+      const pid = Number(it?.productId);
+      const qty = Math.max(1, Math.floor(Number(it?.quantity || 1)));
+      const key = Number.isFinite(pid) ? pid : `invalid:${mergedMap.size}`;
+      const cur = mergedMap.get(key);
+      if (cur) cur.quantity += qty;
+      else mergedMap.set(key, { ...it, productId: pid, quantity: qty });
+    }
+    const items = [...mergedMap.values()];
     if (items.length === 0) {
       return res.status(400).json({ ok: false, status: "ITEMS_EMPTY" });
     }
@@ -439,7 +451,7 @@ app.post("/api/create-paypay-order", async (req, res) => {
     const priceMap = new Map();
     if (pidList.length) {
       const fullCols =
-        "id,price,member_price,earn_points,sale_price,sale_qty,sale_remaining,sale_mode,sale_active,sale_starts_at,sale_ends_at,stock,is_visible,max_per_order";
+        "id,name,price,member_price,earn_points,sale_price,sale_qty,sale_remaining,sale_mode,sale_active,sale_starts_at,sale_ends_at,stock,is_visible,max_per_order";
       let { data: prods, error: pErr } = await sb
         .from("products")
         .select(`${fullCols},sale_coupon_allowed`)
@@ -456,7 +468,7 @@ app.post("/api/create-paypay-order", async (req, res) => {
       if (pErr) {
         const retry = await sb
           .from("products")
-          .select("id,price,member_price,earn_points,stock,is_visible,max_per_order")
+          .select("id,name,price,member_price,earn_points,stock,is_visible,max_per_order")
           .in("id", pidList);
         prods = retry.data;
         pErr = retry.error;
@@ -473,6 +485,7 @@ app.post("/api/create-paypay-order", async (req, res) => {
         const isMember = !!userId && Number.isFinite(mem) && mem > 0;
         const sp = Number(pr.sale_price);
         priceMap.set(Number(pr.id), {
+          name: String(pr.name ?? ""),
           price: isMember ? mem : base,
           earn: Math.max(0, Math.floor(Number(pr.earn_points || 0))),
           salePrice: pr.sale_price == null || !Number.isFinite(sp) ? null : Math.max(0, Math.floor(sp)),
@@ -532,6 +545,8 @@ app.post("/api/create-paypay-order", async (req, res) => {
       return {
         ...it,
         productId: pid,
+        // 商品名はDBの値を使う（クライアントから来た名前は明細・メールに出るので信用しない）
+        name: e.name,
         price: e.price,
         quantity: qty,
         salePrice: saleUnits > 0 ? salePrice : null,
@@ -739,6 +754,14 @@ app.post("/api/create-paypay-order", async (req, res) => {
       console.error("PayPay response missing url:", body);
       await sb.from("orders").update({ status: "failed" }).eq("id", orderId);
       return res.status(500).json({ ok: false, status: "PAYPAY_URL_MISSING" });
+    }
+
+    // QRコードIDを注文に保存（取り消し時はこの値を使い、クライアントの値は使わない）
+    // ※ paypay_code_id 列がない環境（v59 SQL 未適用）では保存に失敗するだけで決済は続ける
+    const codeIdCreated = body?.data?.codeId || null;
+    if (codeIdCreated) {
+      const { error: cErr } = await sb.from("orders").update({ paypay_code_id: codeIdCreated }).eq("id", orderId);
+      if (cErr) console.warn("[CODE_ID_SAVE_SKIP]", cErr.message);
     }
 
     return res.json({
@@ -1658,7 +1681,7 @@ app.post("/api/cancel-paypay-order", async (req, res) => {
 
     const orderId = String(req.body?.orderId || "").trim();
     const token = String(req.body?.token || "").trim();
-    const codeId = String(req.body?.codeId || "").trim();
+    const clientCodeId = String(req.body?.codeId || "").trim();
     if (!orderId || !token) return res.status(400).json({ ok: false, status: "MISSING" });
 
     const { data: order, error } = await sb
@@ -1692,6 +1715,19 @@ app.post("/api/cancel-paypay-order", async (req, res) => {
     }
 
     // QRコード（支払い用URL）を無効化して、以後支払えないようにする
+    // 無効化するQRコードは、注文に保存したIDを使う（他人の注文のQRを指定して消せないように）
+    let codeId = "";
+    const { data: codeRow, error: codeErr } = await sb
+      .from("orders")
+      .select("paypay_code_id")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (!codeErr) {
+      codeId = String(codeRow?.paypay_code_id || "").trim();
+    } else {
+      // v59 SQL 未適用（列がない）間だけ、これまでどおりクライアントの値を使う
+      codeId = clientCodeId;
+    }
     if (codeId) {
       const r = await paypayQRCodeDelete(codeId);
       console.log("[CANCEL] QRCodeDelete", orderId, JSON.stringify(r?.BODY?.resultInfo || r?.error || null));

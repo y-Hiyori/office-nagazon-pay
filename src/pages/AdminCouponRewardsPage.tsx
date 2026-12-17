@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import "./AdminCouponRewardsPage.css";
 import { appDialog } from "../lib/appDialog";
 import Loading from "../components/Loading";
+import { GAME_KINDS, GAME_LABEL, REWARD_TARGET_LABEL, type GameKind } from "./game/lib/arcadeApi";
 
 type Reward = {
   id: string;
@@ -20,6 +21,7 @@ type Reward = {
   difficulty: string;
   coupon_code: string;
   display_mode: string;
+  reward_points: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -28,17 +30,13 @@ type RewardForm = Omit<Reward, "id" | "created_at" | "updated_at" | "redeem_pass
   redeem_password: string; // UI入力（平文はDBに保存しない）
 };
 
-const DIFF_LABEL: Record<string, string> = {
-  any: "全難易度共通",
-  easy: "EASY のみ",
-  normal: "NORMAL のみ",
-  hard: "HARD のみ",
-};
-
 const MODE_LABEL: Record<string, string> = {
   qr: "QRコード",
   code: "割引クーポンのコード",
+  points: "ポイントコード",
 };
+
+const isGame = (v: string): v is GameKind => (GAME_KINDS as string[]).includes(v);
 
 const emptyForm: RewardForm = {
   is_active: true,
@@ -50,9 +48,10 @@ const emptyForm: RewardForm = {
   description: "",
   valid_from: null,
   valid_to: null,
-  difficulty: "any",
+  difficulty: "swing",
   coupon_code: "",
   display_mode: "qr",
+  reward_points: 10,
   redeem_password: "",
 };
 
@@ -150,6 +149,7 @@ export default function AdminCouponRewardsPage() {
       difficulty: r.difficulty ?? "any",
       coupon_code: r.coupon_code ?? "",
       display_mode: r.display_mode ?? "qr",
+      reward_points: r.reward_points ?? 10,
       redeem_password: "",
     });
 
@@ -189,7 +189,20 @@ export default function AdminCouponRewardsPage() {
         return;
       }
 
-      const pw = form.redeem_password.trim();
+      // ポイントコードはお店で確認しないので、パスワードは使わない（推測できない値を自動で入れる）
+      const isPoints = form.display_mode === "points";
+      const wasPoints = rows.find((r) => r.id === editingId)?.display_mode === "points";
+      const pw = isPoints ? crypto.randomUUID() : form.redeem_password.trim();
+
+      if (isEditing && wasPoints && !isPoints && !changePw) {
+        await appDialog.alert({
+          title: "入力不足",
+          message: "ポイントコードから変える場合は、店舗用パスワードも設定してください。",
+          okText: "OK",
+        });
+        setChangePw(true);
+        return;
+      }
 
       // ✅ 新規は必須 / 編集は changePw=true のときのみ必須
       if (!isEditing) {
@@ -222,19 +235,32 @@ export default function AdminCouponRewardsPage() {
         return;
       }
 
+      if (form.display_mode === "points") {
+        const pt = Number(form.reward_points);
+        if (!Number.isInteger(pt) || pt < 1 || pt > 10000 || !isGame(form.difficulty)) {
+          await appDialog.alert({
+            title: "入力不足",
+            message: "ポイントコードの場合は、対象のゲームを選び、ポイント数を1〜10000の整数で入力してください。",
+            okText: "OK",
+          });
+          return;
+        }
+      }
+
       // ✅ 保存前要約（ミス防止）
       const summary = [
         `状態：${form.is_active ? "ON（配布）" : "OFF（停止）"}`,
         `店名：${form.store_name}`,
-        `対象難易度：${DIFF_LABEL[form.difficulty] ?? form.difficulty}`,
+        `対象のゲーム：${REWARD_TARGET_LABEL[form.difficulty] ?? form.difficulty}`,
         `しきい値：${form.score_threshold} 点`,
         `表示方法：${MODE_LABEL[form.display_mode] ?? form.display_mode}`,
         ...(form.display_mode === "code"
           ? [`割引クーポン：${form.coupon_code.trim() || "（未設定）"}`]
           : []),
+        ...(form.display_mode === "points" ? [`ポイント数：${form.reward_points} pt（1人1回）`] : []),
         `タイトル：${form.coupon_title || "—"}`,
         `期間：${formatYMDHM(form.valid_from)} 〜 ${formatYMDHM(form.valid_to)}`,
-        `店舗パスワード：${!isEditing ? "新規設定" : changePw ? "変更する" : "変更しない"}`,
+        `店舗パスワード：${isPoints ? "使いません" : !isEditing ? "新規設定" : changePw ? "変更する" : "変更しない"}`,
       ].join("\n");
 
       const ok = await appDialog.confirm({
@@ -258,12 +284,13 @@ export default function AdminCouponRewardsPage() {
         difficulty: form.difficulty,
         display_mode: form.display_mode,
         coupon_code: form.display_mode === "code" ? form.coupon_code.trim() : "",
+        reward_points: form.display_mode === "points" ? Number(form.reward_points) : null,
       };
 
       let payload: Record<string, unknown> = basePayload;
 
       // ✅ パスワード更新は「新規」or「編集で changePw=true」のときだけ
-      if (!isEditing || changePw) {
+      if (!isEditing || (changePw && !isPoints)) {
         payload = {
           ...basePayload,
           redeem_password_hash: await sha256Hex(pw),
@@ -381,16 +408,20 @@ export default function AdminCouponRewardsPage() {
 
                 <div className="formRow">
                   <label className="field">
-                    <div className="fieldLabel">対象の難易度</div>
+                    <div className="fieldLabel">対象のゲーム</div>
                     <select
                       className="input"
                       value={form.difficulty}
                       onChange={(e) => setForm((p) => ({ ...p, difficulty: e.target.value }))}
                     >
-                      <option value="any">全難易度共通</option>
-                      <option value="easy">EASY のみ</option>
-                      <option value="normal">NORMAL のみ</option>
-                      <option value="hard">HARD のみ</option>
+                      {GAME_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {GAME_LABEL[k]}
+                        </option>
+                      ))}
+                      {isGame(form.difficulty) ? null : (
+                        <option value={form.difficulty}>{REWARD_TARGET_LABEL[form.difficulty] ?? form.difficulty}</option>
+                      )}
                     </select>
                   </label>
 
@@ -403,6 +434,7 @@ export default function AdminCouponRewardsPage() {
                     >
                       <option value="qr">QRコード（従来）</option>
                       <option value="code">割引クーポンのコード</option>
+                      <option value="points">ポイントコード（会員・1人1回）</option>
                     </select>
                   </label>
                 </div>
@@ -411,6 +443,25 @@ export default function AdminCouponRewardsPage() {
                   <div className="miniNote">
                     ※QRコードを表示します。店舗スタッフが読み取って「受け取り完了」で確定します。
                   </div>
+                ) : form.display_mode === "points" ? (
+                  <label className="field">
+                    <div className="fieldLabel">
+                      ポイント数 <span className="req">必須</span>
+                    </div>
+                    <input
+                      className="input"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={form.reward_points ?? ""}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, reward_points: e.target.value ? Number(e.target.value) : null }))
+                      }
+                    />
+                    <div className="miniNote">
+                      ※1人に1つ、1回だけ使えるコードを自動で作って表示します。会員ページの「ポイントコード入力」で入力するとポイントが付きます。受け取りにはログインが必要です。
+                    </div>
+                  </label>
                 ) : (
                   <label className="field">
                     <div className="fieldLabel">
@@ -459,7 +510,7 @@ export default function AdminCouponRewardsPage() {
                 </label>
 
                 {/* ✅ パスワード：編集時は「変更する/しない」を明示 */}
-                <div className="field">
+                <div className="field" style={form.display_mode === "points" ? { display: "none" } : undefined}>
                   <div className="fieldLabel">
                     店舗用パスワード{" "}
                     {!isEditing ? <span className="req">必須</span> : <span className="hint">（報酬ごとに設定）</span>}
@@ -575,7 +626,7 @@ export default function AdminCouponRewardsPage() {
                         </div>
 
                         <div className="itemMeta">
-                          <div className="metaChip">難易度：{DIFF_LABEL[r.difficulty] ?? r.difficulty ?? "全難易度共通"}</div>
+                          <div className="metaChip">ゲーム：{REWARD_TARGET_LABEL[r.difficulty] ?? r.difficulty}</div>
                           <div className="metaChip">表示：{MODE_LABEL[r.display_mode] ?? "QRコード"}</div>
                           {outLabels.has(r.id) ? (
                             <div className="metaChip ng">{outLabels.get(r.id)}</div>
@@ -585,6 +636,7 @@ export default function AdminCouponRewardsPage() {
                           {r.display_mode === "code" && r.coupon_code ? (
                             <div className="metaChip">コード：{r.coupon_code}</div>
                           ) : null}
+                          {r.display_mode === "points" ? <div className="metaChip">{r.reward_points} pt</div> : null}
                           <div className={`metaChip ${r.redeem_password_hash ? "ok" : "ng"}`}>
                             店舗PW：{r.redeem_password_hash ? "設定済み" : "未設定"}
                           </div>

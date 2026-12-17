@@ -1,0 +1,17 @@
+.aRank{ padding: 14px 16px 16px; color: #1f2a56; }
+.aRankTabs{ display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #eaf1fb; }
+.aRank .aRankTabs button{ min-height: 42px; border: 0; border-radius: 11px; background: none; font: inherit; font-size: 13.5px; font-weight: 800; color: #4d5a8a; cursor: pointer; }
+.aRank .aRankTabs button[aria-pressed="true"]{ background: #fff; color: #1f2a56; box-shadow: 0 2px 8px rgba(40,60,120,.16); }
+.aRank .aRankTabs button:focus-visible, .aRankRetry:focus-visible{ outline: 3px solid #2f7bff; outline-offset: 2px; }
+.aRankInfo{ padding: 20px 6px 8px; font-size: 13.5px; line-height: 1.7; text-align: center; color: #4d5a8a; }
+.aRank .aRankRetry{ display: block; margin: 10px auto 0; min-height: 42px; padding: 0 18px; border: 1px solid #cbd6ea; border-radius: 12px; background: #fff; font: inherit; font-weight: 800; color: #1f2a56; cursor: pointer; }
+.aRankList{ list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.aRankList li{ display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px 4px 8px; border-radius: 12px; }
+.aRankList .pl{ width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 900; color: #4d5a8a; }
+.aRankList .is-top1 .pl{ background: #ffd23e; color: #5a3d00; }
+.aRankList .is-top2 .pl{ background: #d5deec; color: #2f3a5c; }
+.aRankList .is-top3 .pl{ background: #f5bd8c; color: #5c2c06; }
+.aRankList .nm{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 700; }
+.aRankList .nm em{ margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: #1f62e0; color: #fff; font-size: 11px; font-style: normal; font-weight: 800; }
+.aRankList b{ font-size: 15.5px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.aRankList .is-mine{ background: #e6f1ff; }

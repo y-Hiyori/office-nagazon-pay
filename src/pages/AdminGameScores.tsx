@@ -6,14 +6,17 @@ import "./AdminGameScores.css";
 import { appDialog } from "../lib/appDialog";
 
 import {
-  adminFetchScores,
-  adminDeleteScoreById,
-  adminDeleteScoresByRange,
-  type AdminScoreRow,
-} from "./game/lib/adminScoreApi";
+  GAME_KINDS,
+  GAME_LABEL,
+  adminDeleteArcade,
+  adminDeleteArcadeRange,
+  adminFetchArcade,
+  type AdminArcadeRow,
+  type GameKind,
+} from "./game/lib/arcadeApi";
 import Loading from "../components/Loading";
 
-type DiffFilter = "all" | "easy" | "normal" | "hard";
+type GameFilter = "all" | GameKind;
 
 function toJaDateTime(iso: string) {
   try {
@@ -25,12 +28,12 @@ function toJaDateTime(iso: string) {
 
 export default function AdminGameScores() {
   const [q, setQ] = useState("");
-  const [difficulty, setDifficulty] = useState<DiffFilter>("all");
+  const [game, setGame] = useState<GameFilter>("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [limit, setLimit] = useState(200);
 
-  const [rows, setRows] = useState<AdminScoreRow[]>([]);
+  const [rows, setRows] = useState<AdminArcadeRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -40,7 +43,7 @@ export default function AdminGameScores() {
     setLoading(true);
     setErr(null);
 
-    const res = await adminFetchScores({ q, difficulty, from, to, limit });
+    const res = await adminFetchArcade({ q, game, from, to, limit });
 
     if (!res.ok) {
       setErr(res.error);
@@ -58,25 +61,18 @@ export default function AdminGameScores() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const onDeleteOne = async (id: string) => {
-    const target = rows.find((r) => r.id === id);
+  const onDeleteOne = async (target: AdminArcadeRow) => {
 
     const ok = await appDialog.confirm({
       title: "削除確認",
-      message: `このスコアを削除しますか？（元に戻せません）${
-        target
-          ? `\n\n名前：${target.display_name || "ゲスト"}\nスコア：${target.score}\n難易度：${String(
-              target.difficulty
-            ).toUpperCase()}\n日時：${toJaDateTime(target.created_at)}`
-          : ""
-      }`,
+      message: `このスコアを削除しますか？（元に戻せません）\n\n名前：${target.display_name || "ゲスト"}\nスコア：${target.score}\nゲーム：${GAME_LABEL[target.game]}\n日時：${toJaDateTime(target.updated_at)}`,
       okText: "削除する",
       cancelText: "キャンセル",
     });
 
     if (!ok) return;
 
-    const res = await adminDeleteScoreById(id);
+    const res = await adminDeleteArcade(target.player_id, target.game);
     if (!res.ok) {
       await appDialog.alert({
         title: "削除失敗",
@@ -86,7 +82,7 @@ export default function AdminGameScores() {
       return;
     }
 
-    setRows((prev) => prev.filter((r) => r.id !== id));
+    setRows((prev) => prev.filter((r) => r !== target));
 
     await appDialog.alert({
       title: "削除完了",
@@ -98,18 +94,18 @@ export default function AdminGameScores() {
   const onBulkDelete = async () => {
     if (!canBulkDelete) return;
 
-    const diffLabel = difficulty === "all" ? "全体" : difficulty.toUpperCase();
+    const gameLabel = game === "all" ? "すべて" : GAME_LABEL[game];
 
     const ok = await appDialog.confirm({
       title: "期間削除の確認",
-      message: `期間削除しますか？（元に戻せません）\n\n期間：${from} 〜 ${to}\n難易度：${diffLabel}`,
+      message: `期間削除しますか？（元に戻せません）\n\n期間：${from} 〜 ${to}\nゲーム：${gameLabel}`,
       okText: "削除する",
       cancelText: "キャンセル",
     });
 
     if (!ok) return;
 
-    const res = await adminDeleteScoresByRange({ from, to, difficulty });
+    const res = await adminDeleteArcadeRange(game, from, to);
 
     if (!res.ok) {
       await appDialog.alert({
@@ -122,7 +118,7 @@ export default function AdminGameScores() {
 
     await appDialog.alert({
       title: "期間削除完了",
-      message: "期間削除しました。再読み込みします。",
+      message: `${res.count}件を削除しました。再読み込みします。`,
       okText: "OK",
     });
 
@@ -139,7 +135,7 @@ export default function AdminGameScores() {
           <div className="adminScoresHead">
             <h1 className="adminScoresTitle">ゲームスコア管理</h1>
             <div className="adminScoresSub">
-              ※ スコアの更新（改ざん）は不可。削除のみ可能（管理者のみ）。
+              ※ 1人につき、ゲームごとに自己ベスト1件だけを記録します。スコアの書き換えはできません（削除のみ）。
             </div>
           </div>
 
@@ -157,16 +153,18 @@ export default function AdminGameScores() {
                 </label>
 
                 <label className="fLabel">
-                  難易度
+                  ゲーム
                   <select
                     className="fSelect"
-                    value={difficulty}
-                    onChange={(e) => setDifficulty(e.target.value as DiffFilter)}
+                    value={game}
+                    onChange={(e) => setGame(e.target.value as GameFilter)}
                   >
-                    <option value="all">全体</option>
-                    <option value="easy">EASY</option>
-                    <option value="normal">NORMAL</option>
-                    <option value="hard">HARD</option>
+                    <option value="all">すべて</option>
+                    {GAME_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {GAME_LABEL[k]}
+                      </option>
+                    ))}
                   </select>
                 </label>
 
@@ -226,7 +224,7 @@ export default function AdminGameScores() {
                       <th>日時</th>
                       <th>名前</th>
                       <th>スコア</th>
-                      <th>難易度</th>
+                      <th>ゲーム</th>
                       <th>種別</th>
                       <th></th>
                     </tr>
@@ -234,9 +232,9 @@ export default function AdminGameScores() {
 
                   <tbody>
                     {rows.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={`${r.player_id}:${r.game}`}>
                         <td className="tdDate" data-label="日時">
-                          {toJaDateTime(r.created_at)}
+                          {toJaDateTime(r.updated_at)}
                         </td>
                         <td className="tdName" data-label="名前">
                           {r.display_name || "ゲスト"}
@@ -244,14 +242,14 @@ export default function AdminGameScores() {
                         <td className="tdScore" data-label="スコア">
                           {r.score}
                         </td>
-                        <td className="tdDiff" data-label="難易度">
-                          {String(r.difficulty).toUpperCase()}
+                        <td className="tdDiff" data-label="ゲーム">
+                          {GAME_LABEL[r.game]}
                         </td>
                         <td className="tdType" data-label="種別">
                           {r.is_guest ? "GUEST" : "USER"}
                         </td>
                         <td className="tdActions" data-label="操作">
-                          <button type="button" className="btnSmallDanger" onClick={() => onDeleteOne(r.id)}>
+                          <button type="button" className="btnSmallDanger" onClick={() => onDeleteOne(r)}>
                             削除
                           </button>
                         </td>

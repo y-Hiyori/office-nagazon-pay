@@ -1,283 +1,41 @@
-/* src/pages/game/RewardDetail.css */
+.rdPage{ min-height: 100svh; display: flex; flex-direction: column; overflow-x: clip; background: linear-gradient(#cfeeff, #fdf3ff 620px, #fff8ec); color: #1f2a56; }
+.rdMain, .rdMain *{ box-sizing: border-box; }
+.rdMain{ flex: 1; width: min(460px, 100%); margin: 0 auto; padding: 8px 16px 36px; display: grid; gap: 16px; align-content: start; }
+.rdMain h1, .rdMain p, .rdMain dl, .rdMain dd{ margin: 0; }
+.rdMain button{ border: 0; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rdMain button:focus-visible{ outline: 3px solid #2f7bff; outline-offset: 2px; }
+.rdMain .rdBack{ justify-self: start; min-height: 44px; padding: 0 12px 0 0; background: none; color: #1f2a56; font-size: 14px; font-weight: 800; }
+.rdBack span{ font-size: 20px; line-height: 1; }
 
-:root{
-  --rd-bg:#0b0f19;
-  --rd-card: rgba(12,16,28,0.94);
-  --rd-line: rgba(255,255,255,0.10);
-  --rd-text: rgba(255,255,255,0.92);
-  --rd-sub: rgba(255,255,255,0.65);
-  --rd-shadow: 0 18px 60px rgba(0,0,0,0.40);
-  --rd-radius: 20px;
-}
+.rdTicket{ --cut: 12px; filter: drop-shadow(0 12px 22px rgba(60,80,150,.22)); }
+.rdTop, .rdPrize, .rdStub{ background: #fff; }
+.rdTop{ position: relative; height: 176px; border-radius: 28px 28px 0 0; overflow: hidden; background: linear-gradient(#3fb4ff, #dff6ff 85%); }
+.is-drop .rdTop{ background: linear-gradient(#ffd3e3, #fff0cf); }
+.is-old .rdTop{ height: 76px; background: #dfe6f5; }
+.rdTop .gcArt{ position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.rdGame{ position: absolute; left: 16px; bottom: 14px; padding: 7px 14px; border-radius: 99px; background: #fff; font-size: 13px; font-weight: 800; }
+/* 切り取り線：左右に半円の切り欠き */
+.rdPrize{ padding: 22px 22px 26px; text-align: center; -webkit-mask: radial-gradient(circle at 0 100%, transparent var(--cut), #000 calc(var(--cut) + .5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 100%, transparent var(--cut), #000 calc(var(--cut) + .5px)) right / 51% 100% no-repeat; mask: radial-gradient(circle at 0 100%, transparent var(--cut), #000 calc(var(--cut) + .5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 100%, transparent var(--cut), #000 calc(var(--cut) + .5px)) right / 51% 100% no-repeat; }
+.rdPrize h1{ font-size: 27px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere; text-wrap: balance; word-break: auto-phrase; }
+.rdPrize p{ margin-top: 8px; font-size: 15px; font-weight: 700; color: #4d5a8a; }
+.rdPrize b{ margin-right: 2px; font-size: 20px; font-weight: 900; color: #1f62e0; font-variant-numeric: tabular-nums; }
+.is-drop .rdPrize b{ color: #c9316a; }
+.rdStub{ position: relative; display: grid; gap: 14px; justify-items: center; padding: 26px 22px 24px; border-radius: 0 0 28px 28px; text-align: center; -webkit-mask: radial-gradient(circle at 0 0, transparent var(--cut), #000 calc(var(--cut) + .5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 0, transparent var(--cut), #000 calc(var(--cut) + .5px)) right / 51% 100% no-repeat; mask: radial-gradient(circle at 0 0, transparent var(--cut), #000 calc(var(--cut) + .5px)) left / 51% 100% no-repeat, radial-gradient(circle at 100% 0, transparent var(--cut), #000 calc(var(--cut) + .5px)) right / 51% 100% no-repeat; }
+.rdStub::before{ content: ""; position: absolute; left: 22px; right: 22px; top: -1px; border-top: 2px dashed #c3cfe6; }
 
-.rewardDetailPage{
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(1200px 600px at 30% 0%, rgba(255,255,255,0.06), rgba(0,0,0,0) 60%),
-    var(--rd-bg);
-  color: #fff;
-  overflow-x: hidden;
-}
+.rdMeter{ width: 100%; }
+.rdMeterText{ display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 800; color: #4d5a8a; }
+.rdMeterText b{ color: #1f2a56; font-size: 16px; font-variant-numeric: tabular-nums; }
+.rdBar{ height: 14px; margin-top: 8px; border-radius: 99px; background: #e6edf8; overflow: hidden; }
+.rdBar i{ display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffd14a, #ff8a1f); }
+.rdMain .rdGo{ width: 100%; min-height: 56px; padding: 0 16px; border-radius: 18px; background: #e0246f; color: #fff; font-size: 17px; font-weight: 900; }
+.rdMain .rdGo:active{ transform: scale(.98); }
+.rdNote{ font-size: 13px; font-weight: 600; line-height: 1.7; text-wrap: balance; color: #4d5a8a; }
+.rdDone{ padding: 6px 16px; border-radius: 99px; background: #d8f5e4; color: #0c6b3f; font-size: 13px; font-weight: 900; }
+.rdCode{ width: 100%; padding: 16px 10px; border-radius: 16px; background: #f1f6ff; color: #1f2a56; font-size: 23px; font-weight: 900; letter-spacing: .05em; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 
-.rewardDetailMain{ flex: 1; padding: 16px 0 60px; }
-.rewardDetailWrap{
-  width: min(980px, 100%);
-  margin: 0 auto;
-  padding: 0 14px;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.rewardDetailCard{
-  border-radius: var(--rd-radius);
-  border: 1px solid rgba(255,255,255,0.10);
-  background: var(--rd-card);
-  box-shadow: var(--rd-shadow);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.rewardDetailHead{
-  padding: 16px 16px 12px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-}
-.rewardDetailTitle{
-  font-weight: 950;
-  letter-spacing: .02em;
-  font-size: 18px;
-  color: var(--rd-text);
-}
-.rewardDetailSub{
-  margin-top: 8px;
-  font-size: 12px;
-  font-weight: 850;
-  color: var(--rd-sub);
-  line-height: 1.5;
-}
-
-.rewardDetailBody{ padding: 16px; min-width: 0; }
-
-/* ✅ ステータス帯（はみ出し防止：wrap＋min-width:0） */
-.rewardStatusBar{
-  margin: 16px 16px 0;
-  border-radius: 18px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: rgba(255,255,255,0.05);
-  padding: 14px;
-
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-
-  min-width: 0;
-}
-.rewardStatusLeft{
-  min-width: 0;
-  flex: 1 1 260px;
-}
-.rewardStatusTitle{
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 6px;
-}
-.rewardStatusText{
-  font-size: 12px;
-  font-weight: 850;
-  color: rgba(255,255,255,0.72);
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-.rewardStatusActions{
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.rewardStatusActions .rBtn{
-  width: auto;
-  white-space: nowrap;
-}
-
-/* grid */
-.rewardGrid{
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  min-width: 0;
-}
-@media (max-width: 820px){
-  .rewardGrid{ grid-template-columns: 1fr; }
-}
-
-.rewardBlock{
-  border-radius: 16px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: rgba(255,255,255,0.04);
-  padding: 12px;
-  min-width: 0;
-}
-
-.rewardBlockTitle{
-  font-weight: 950;
-  font-size: 13px;
-  color: rgba(255,255,255,0.92);
-  margin-bottom: 10px;
-}
-
-.rewardRow{
-  display: grid;
-  grid-template-columns: 92px 1fr;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  min-width: 0;
-}
-.rewardRow:last-child{ border-bottom: none; }
-
-.k{
-  font-size: 12px;
-  font-weight: 950;
-  color: rgba(255,255,255,0.60);
-  min-width: 0;
-}
-.v{
-  font-size: 13px;
-  font-weight: 900;
-  color: rgba(255,255,255,0.92);
-  min-width: 0;
-  word-break: break-word;
-}
-.v.desc{ font-weight: 800; opacity: .92; line-height: 1.6; }
-.v.strong{ font-size: 16px; }
-
-.badge{
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 950;
-  border: 1px solid rgba(255,255,255,0.14);
-  background: rgba(255,255,255,0.06);
-}
-.badge.ok{
-  border-color: rgba(110,255,180,0.35);
-  background: rgba(110,255,180,0.10);
-}
-.badge.ng{
-  border-color: rgba(255,110,110,0.35);
-  background: rgba(255,110,110,0.10);
-}
-
-.rewardNote{
-  margin-top: 14px;
-  font-size: 12px;
-  font-weight: 850;
-  color: rgba(255,255,255,0.60);
-  line-height: 1.6;
-}
-
-.rewardErr{
-  font-weight: 950;
-  color: #ff7b7b;
-}
-
-.rewardDetailBtns{
-  padding: 14px 16px 16px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  border-top: 1px solid rgba(255,255,255,0.08);
-  flex-wrap: wrap;
-}
-
-.rBtn{
-  padding: 10px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.18);
-  background: rgba(255,255,255,0.10);
-  color: #fff;
-  font-weight: 950;
-  cursor: pointer;
-}
-.rBtn.ghost{ background: rgba(255,255,255,0.06); }
-
-.rBtn:disabled{ opacity: .55; cursor: not-allowed; }
-
-button:focus-visible{
-  outline: 2px solid rgba(255,255,255,0.55);
-  outline-offset: 2px;
-}
-
-@media (max-width: 520px){
-  .rewardDetailWrap{ padding: 0 12px; }
-  .rewardStatusBar{ margin: 14px 12px 0; padding: 12px; }
-  .rewardDetailBody{ padding: 14px 12px; }
-  .rewardRow{ grid-template-columns: 84px 1fr; }
-}
-/* 追加/上書き：ステータス帯の横はみ出し防止 */
-.rewardStatusBar{
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-  flex-wrap: wrap;          /* ← これが重要 */
-  min-width: 0;
-}
-
-.rewardStatusLeft{
-  min-width: 0;
-  flex: 1 1 240px;          /* 伸縮OK */
-}
-
-.rewardStatusActions{
-  display: flex;
-  gap: 10px;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 520px){
-  .rewardDetailWrap{ padding: 0 12px; }
-  .rewardStatusBar{ margin: 14px 12px 0; padding: 12px; }
-  .rewardDetailBody{ padding: 14px 12px; }
-  .rewardRow{ grid-template-columns: 84px 1fr; }
-}
-/* 獲得したクーポン（達成時のみ表示） */
-.rewardGetBox {
-  margin: 0 0 16px;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid rgba(120, 200, 150, 0.35);
-  background: rgba(120, 200, 150, 0.08);
-  text-align: center;
-}
-.rewardGetLabel {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: rgba(150, 255, 190, 0.9);
-}
-.rewardGetCode {
-  margin: 8px 0 12px;
-  font-size: 26px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  color: #ffffff;
-  word-break: break-all;
-}
-.rewardGetHint {
-  margin-top: 10px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.7);
-  line-height: 1.6;
-}
+.rdInfo{ padding: 6px 20px 18px; border-radius: 22px; background: #fff; box-shadow: 0 6px 18px rgba(60,80,150,.12); }
+.rdInfo dl > div{ padding: 14px 0; border-bottom: 1px solid #e6edf8; }
+.rdInfo dt{ font-size: 12.5px; font-weight: 700; color: #4d5a8a; }
+.rdInfo dd{ margin-top: 3px; font-size: 15.5px; font-weight: 700; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.rdInfo > p{ padding-top: 14px; font-size: 13px; line-height: 1.7; color: #4d5a8a; }
