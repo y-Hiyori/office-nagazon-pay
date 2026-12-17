@@ -77,6 +77,48 @@ export async function claimPoints(rewardId: string, deviceId: string): Promise<P
   }
 }
 
+/** クーポンを1枚発行する。"refused" は、配布終了などで対象外だったとき */
+async function issueCoupon(
+  rewardId: string,
+  kind: GameKind,
+  score: number,
+  deviceId: string,
+  name: string,
+): Promise<IssuedCoupon | "already" | "refused" | "failed"> {
+  try {
+    const { data, error } = await supabase.functions.invoke("issue-coupon", {
+      body: { score, difficulty: kind, device_id: deviceId, display_name: name, reward_id: rewardId },
+    });
+    const o = (data ?? null) as Record<string, unknown> | null;
+    if (error || o?.ok !== true) return "failed";
+    if (o.issued !== true || typeof o.token !== "string") return o.reason === "already_issued" ? "already" : "refused";
+    const w = (o.reward ?? {}) as Record<string, unknown>;
+    return {
+      token: o.token,
+      redeem_url: str(o.redeem_url) ?? "",
+      qr_png_base64: str(o.qr_png_base64),
+      qr_svg: str(o.qr_svg),
+      expires_at: str(o.expires_at),
+      coupon_title: str(w.coupon_title),
+      store_name: str(w.store_name),
+      product_name: str(w.product_name),
+      description: str(w.description),
+      score_threshold: typeof w.score_threshold === "number" ? w.score_threshold : null,
+      coupon_code: str(w.coupon_code),
+      display_mode: str(w.display_mode),
+    };
+  } catch {
+    return "failed";
+  }
+}
+
+/** 条件をクリア済みのクーポンを、報酬詳細の「獲得する」から受け取る */
+export async function claimCoupon(rewardId: string, kind: GameKind, best: number, deviceId: string, name: string) {
+  const c = await issueCoupon(rewardId, kind, best, deviceId, name);
+  if (typeof c === "object") remember([c]);
+  return c;
+}
+
 export type ClaimSummary = {
   issued: IssuedCoupon[];
   points: { title: string; code: string; points: number }[];
@@ -105,38 +147,30 @@ export async function claimRewards(
       else out.failed++;
       continue;
     }
-    try {
-      const { data, error } = await supabase.functions.invoke("issue-coupon", {
-        body: { score, difficulty: kind, device_id: deviceId, display_name: name, reward_id: r.id },
-      });
-      const o = (data ?? null) as Record<string, unknown> | null;
-      if (error || o?.ok !== true) {
-        out.failed++;
-      } else if (o.issued === true && typeof o.token === "string") {
-        const w = (o.reward ?? {}) as Record<string, unknown>;
-        out.issued.push({
-          token: o.token,
-          redeem_url: str(o.redeem_url) ?? "",
-          qr_png_base64: str(o.qr_png_base64),
-          qr_svg: str(o.qr_svg),
-          expires_at: str(o.expires_at),
-          coupon_title: str(w.coupon_title),
-          store_name: str(w.store_name),
-          product_name: str(w.product_name),
-          description: str(w.description),
-          score_threshold: typeof w.score_threshold === "number" ? w.score_threshold : null,
-          coupon_code: str(w.coupon_code),
-          display_mode: str(w.display_mode),
-        });
-      } else if (o.reason === "already_issued") {
-        out.already++;
-      }
-    } catch {
-      out.failed++;
-    }
+    const c = await issueCoupon(r.id, kind, score, deviceId, name);
+    if (typeof c === "object") out.issued.push(c);
+    else if (c === "already") out.already++;
+    else if (c === "failed") out.failed++;
   }
   if (out.issued.length > 0) remember(out.issued);
   return out;
+}
+
+function readJson(key: string): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+const hasToken = (v: unknown): v is Partial<IssuedCoupon> & { token: string } =>
+  !!v && typeof (v as { token?: unknown }).token === "string";
+
+/** 獲得クーポンの一覧（新しい順） */
+export function readCoupons() {
+  const list = readJson(KEY_LIST);
+  const rows = (Array.isArray(list) ? list : []).filter(hasToken);
+  return rows.length > 0 ? rows : [readJson(KEY_ONE)].filter(hasToken);
 }
 
 /** 獲得クーポン一覧に追記する（前に獲得した分は消さない） */
