@@ -55,7 +55,9 @@ export type Target = {
   dy: number;
   driftSpd: number;
 
-  // ✅ 追加
+  // 見た目の形を固定するための番号
+  seed: number;
+
   vx: number;
   vy: number;
   steerT: number;

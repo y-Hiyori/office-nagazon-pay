@@ -10,9 +10,7 @@ import { supabase } from "../../lib/supabase";
 import { getConfig } from "./configs";
 import { RULES } from "./configs/rules";
 
-import { drawCell } from "./draw/drawCell";
-import ScoreText from "./ui/ScoreText";
-import MultiplierText from "./ui/MultiplierText";
+import { clearCellCache, drawCell } from "./draw/drawCell";
 import GameRankingMini from "./ui/GameRankingMini";
 
 import { QUIZZES, ensureQuizSuffix, getQuizById } from "./quiz/quizzes";
@@ -59,22 +57,6 @@ import {
 ========================= */
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
-
-// 日本語はスペースが無いので1文字ずつ折り返す
-function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const lines: string[] = [];
-  let cur = "";
-  for (const ch of Array.from(text)) {
-    if (cur && ctx.measureText(cur + ch).width > maxWidth) {
-      lines.push(cur);
-      cur = ch;
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur) lines.push(cur);
-  return lines;
-}
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -143,63 +125,6 @@ function resolveCircleRectBounce(
     b.y = ry2 + b.r + 0.6;
     b.vy = Math.abs(b.vy);
   }
-}
-
-/** ✅ クイズ：×（青） */
-function drawBigXTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.save();
-  ctx.globalAlpha = 0.98;
-
-  ctx.shadowColor = "rgba(58,134,255,0.55)";
-  ctx.shadowBlur = Math.max(10, r * 0.35);
-
-  ctx.fillStyle = "rgba(255,255,255,0.06)";
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "rgba(58,134,255,0.95)";
-  ctx.lineWidth = Math.max(10, r * 0.16);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const s = r * 0.56;
-  ctx.strokeStyle = "rgba(58,134,255,0.98)";
-  ctx.lineWidth = Math.max(10, r * 0.18);
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(x - s, y - s);
-  ctx.lineTo(x + s, y + s);
-  ctx.moveTo(x + s, y - s);
-  ctx.lineTo(x - s, y + s);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-/** ✅ クイズ：○（赤） */
-function drawBigOTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.save();
-  ctx.globalAlpha = 0.98;
-
-  ctx.shadowColor = "rgba(255,77,109,0.55)";
-  ctx.shadowBlur = Math.max(10, r * 0.35);
-
-  ctx.fillStyle = "rgba(255,255,255,0.06)";
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "rgba(255,77,109,0.96)";
-  ctx.lineWidth = Math.max(12, r * 0.2);
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.restore();
 }
 
 /* =========================
@@ -513,18 +438,52 @@ function RankTop50({ difficulty }: { difficulty: "all" | Difficulty }) {
   );
 }
 
+
+/* =========================
+   盤面の大きさ（CSS ピクセル）
+   ※ 以前は端末の実ピクセルで計算していたため、高精細なスマホでは
+     バー・ボール・的が 1/2〜1/3 の大きさになっていた。
+========================= */
+type BoardSize = { w: number; h: number; dpr: number };
+
+// 速さの基準：盤面の高さ 620px のとき 1（パソコンでの従来の速さ）
+const speedUnit = (h: number) => clamp(h / 620, 0.7, 1.25);
+
+type Popup = { x: number; y: number; text: string; color: string; life: number; max: number };
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string };
+
+const NORMAL_COLORS = ["#ff5c8a", "#ffb547", "#4d9fff", "#2fd4b4"];
+const ARMOR_COLOR = "#ff7a3d";
+const QUIZ_COLOR = "#a46bff";
+
+function SoundIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+      {muted ? (
+        <path d="m22 9-6 6M16 9l6 6" />
+      ) : (
+        <>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+          <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function Game() {
   const nav = useNavigate();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const sizeRef = useRef<BoardSize>({ w: 360, h: 520, dpr: 1 });
 
-  // ✅ difficulty → params / rules を必ず先に作る
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
   const params = useMemo(() => getConfig(difficulty), [difficulty]);
   const rules = useMemo(() => RULES[difficulty], [difficulty]);
 
-  // ✅ rulesのクイズ範囲からプールを作る（makeTargetsで毎回sliceしない）
   const quizPoolSafe = useMemo(() => {
     const from = Math.max(0, Math.min(QUIZZES.length - 1, rules.quizIndexFrom));
     const to = Math.max(0, Math.min(QUIZZES.length - 1, rules.quizIndexTo));
@@ -534,47 +493,58 @@ export default function Game() {
     return sliced.length > 0 ? sliced : QUIZZES;
   }, [rules]);
 
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhaseState] = useState<Phase>("idle");
   const phaseRef = useRef<Phase>("idle");
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
+  const setPhase = (p: Phase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  };
 
   const [countdown, setCountdown] = useState(3);
 
   const [score, setScore] = useState(0);
   const scoreRef = useRef(0);
 
-  // ✅ 初期値も rules 連動
   const multiplierRef = useRef<number>(rules.startMultiplier);
   const [multiplierUi, setMultiplierUi] = useState<number>(rules.startMultiplier);
 
   const [timeLeft, setTimeLeft] = useState<number>(rules.timeSec);
   const timeRef = useRef<number>(rules.timeSec);
+  const timeShownRef = useRef<number>(rules.timeSec);
 
-  // ✅ コンボ＆フィーバー
+  // コンボ＆フィーバー
   const comboRef = useRef(0);
   const [comboUi, setComboUi] = useState(0);
-  const feverTRef = useRef(0); // フィーバー残り秒
+  const feverTRef = useRef(0);
   const [feverOn, setFeverOn] = useState(false);
   const FEVER_AT = 6; // このコンボ数でフィーバー突入
   const FEVER_SEC = 6; // フィーバー継続秒
   const FEVER_MULT = 2; // フィーバー中の得点倍率
-  const obTRef = useRef(0); // 障害物の上下ゆれ用の経過時間
+  const obTRef = useRef(0);
+  const clockRef = useRef(0); // 演出用の経過時間
 
-  // ✅ 演出：ヒット時のパーティクル
-  const particlesRef = useRef<{ x: number; y: number; vx: number; vy: number; life: number; max: number; color: string }[]>([]);
-  const spawnBurst = (x: number, y: number, color: string, n = 9) => {
+  // 演出
+  const particlesRef = useRef<Particle[]>([]);
+  const popupsRef = useRef<Popup[]>([]);
+  const trailRef = useRef<{ x: number; y: number }[]>([]);
+  const shakeRef = useRef(0);
+  const hintTRef = useRef(0); // 操作ヒントを出す残り秒
+
+  const spawnBurst = (x: number, y: number, color: string, n = 10) => {
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2);
-      const sp = rand(40, 220);
-      const max = rand(0.35, 0.7);
+      const sp = rand(60, 260);
+      const max = rand(0.35, 0.75);
       particlesRef.current.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: max, max, color });
     }
-    if (particlesRef.current.length > 220) particlesRef.current.splice(0, particlesRef.current.length - 220);
+    if (particlesRef.current.length > 240) particlesRef.current.splice(0, particlesRef.current.length - 240);
+  };
+  const spawnPopup = (x: number, y: number, text: string, color = "#ffffff") => {
+    popupsRef.current.push({ x, y, text, color, life: 0.9, max: 0.9 });
+    if (popupsRef.current.length > 24) popupsRef.current.shift();
   };
 
-  // ✅ サウンド ON/OFF
+  // サウンド ON/OFF
   const [mutedUi, setMutedUi] = useState(isMuted());
   const [codeCopied, setCodeCopied] = useState(false);
   const copyGotCode = async (code: string) => {
@@ -593,14 +563,12 @@ export default function Game() {
     setMutedUi(next);
   };
 
-  // ✅ 難易度を切り替えた瞬間に rules の値へ同期（easy固定を消す）
   useEffect(() => {
     multiplierRef.current = rules.startMultiplier;
     setMultiplierUi(rules.startMultiplier);
-
     timeRef.current = rules.timeSec;
+    timeShownRef.current = rules.timeSec;
     setTimeLeft(rules.timeSec);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rules]);
 
   const [activeQuiz, setActiveQuiz] = useState<TFQuiz | null>(null);
@@ -609,47 +577,57 @@ export default function Game() {
     activeQuizRef.current = activeQuiz;
   }, [activeQuiz]);
 
-  const [quizResult, setQuizResult] = useState<null | { correct: boolean; delta: number }>(null);
+  const [quizResult, setQuizResult] = useState<null | { correct: boolean; delta: number; answer: "O" | "X" }>(null);
+  const quizTimerRef = useRef<number | null>(null);
 
-  const paddleRef = useRef({ x: 0, y: 0, w: 150, h: 16 });
-  const ballRef = useRef({ x: 0, y: 0, r: 12, vx: 0, vy: 0, released: false });
+  const paddleRef = useRef({ x: 0, y: 0, w: 120, h: 14 });
+  const ballRef = useRef({ x: 0, y: 0, r: 9, vx: 0, vy: 0, released: false });
 
   const targetsRef = useRef<Target[]>([]);
   const obstaclesRef = useRef<Obstacle[]>([]);
 
   const keysRef = useRef({ left: false, right: false });
-  const pointerRef = useRef<{ active: boolean; x: number }>({ active: false, x: 0 });
+  // タッチ：指を置いた位置からの「移動量」でバーを動かす（指でバーが隠れない）
+  // マウス：カーソルの位置にバーがついてくる
+  const pointerRef = useRef<{ active: boolean; id: number; startX: number; paddleX: number; mouseX: number | null }>({
+    active: false,
+    id: -1,
+    startX: 0,
+    paddleX: 0,
+    mouseX: null,
+  });
 
   const lastTsRef = useRef(0);
-  const feverGradRef = useRef<{ key: string; grad: CanvasGradient } | null>(null);
+  const bgRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   const scoreSentRef = useRef(false);
   const couponTriedRef = useRef(false);
   const [couponUi, setCouponUi] = useState<CouponUiState>({ status: "idle" });
 
   const [rewardRows, setRewardRows] = useState<CouponRewardRow[]>([]);
-  const [rewardHideIds, setRewardHideIds] = useState<Set<string>>(new Set()); // 期限切れ（非表示）
-  const [rewardSoonIds, setRewardSoonIds] = useState<Set<string>>(new Set()); // 開始前
+  const [rewardHideIds, setRewardHideIds] = useState<Set<string>>(new Set());
+  const [rewardSoonIds, setRewardSoonIds] = useState<Set<string>>(new Set());
   const [rewardLoading, setRewardLoading] = useState(true);
   const [rewardErr, setRewardErr] = useState<string | null>(null);
   const [rewardReloadKey, setRewardReloadKey] = useState(0);
 
-  // ✅ 端末ID（クーポン・名前に使う）
+  // 端末ID（クーポン・名前に使う）
   const deviceIdRef = useRef<string>("");
   useEffect(() => {
     deviceIdRef.current = getOrCreateDeviceId();
   }, []);
 
-  // ✅ ログイン名（ログイン時）
+  // ログイン名（ログイン時）
   const displayNameRef = useRef("ゲスト");
   const userIdRef = useRef<string | null>(null);
   const isGuestRef = useRef(true);
 
-  // ✅ ゲスト名UI
+  // ゲスト名UI
   const [guestName, setGuestName] = useState<string>(() => getSavedGuestName() ?? "");
   const [guestEditing, setGuestEditing] = useState<boolean>(() => !getSavedGuestName());
   const [guestMsg, setGuestMsg] = useState<string | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
+  const [, forceRender] = useState(0);
 
   useEffect(() => {
     getMyDisplayName().then((v) => {
@@ -671,10 +649,11 @@ export default function Game() {
           setGuestEditing(true);
         }
       }
+      forceRender((n) => n + 1);
     });
   }, []);
 
-  // ✅ rewards 読み込み
+  // rewards 読み込み
   useEffect(() => {
     let mounted = true;
     const run = async () => {
@@ -710,10 +689,9 @@ export default function Game() {
     };
   }, [rewardReloadKey]);
 
-  // countdown duplication safe
+  // カウントダウン（重複起動しない）
   const countdownTokenRef = useRef(0);
   const countdownIntervalRef = useRef<number | null>(null);
-  const countdownTimeoutRef = useRef<number | null>(null);
 
   const stopCountdown = () => {
     countdownTokenRef.current++;
@@ -721,21 +699,19 @@ export default function Game() {
       window.clearInterval(countdownIntervalRef.current);
       countdownIntervalRef.current = null;
     }
-    if (countdownTimeoutRef.current !== null) {
-      window.clearTimeout(countdownTimeoutRef.current);
-      countdownTimeoutRef.current = null;
-    }
   };
 
   useEffect(() => {
-    return () => stopCountdown();
+    return () => {
+      stopCountdown();
+      if (quizTimerRef.current !== null) window.clearTimeout(quizTimerRef.current);
+    };
   }, []);
 
-  const isControlLocked = (p: Phase) =>
-    p === "countdown" || p === "serve_auto" || p === "quiz_countdown";
+  const isControlLocked = (p: Phase) => p === "countdown" || p === "serve_auto" || p === "quiz_countdown";
 
   /* =========================
-     ✅ ゲスト名確定（予約）
+     ゲスト名確定（予約）
   ========================= */
   const confirmGuestName = async () => {
     if (!isGuestRef.current) return true;
@@ -775,21 +751,19 @@ export default function Game() {
   };
 
   /* =========================
-     Targets / Obstacles
+     的・障害物
   ========================= */
+  const playArea = (w: number, h: number) => ({
+    left: clamp(w * 0.04, 12, 28),
+    right: w - clamp(w * 0.04, 12, 28),
+    top: clamp(h * 0.06, 24, 48),
+    bottom: Math.floor(h * (w < 520 ? 0.5 : 0.48)),
+  });
+
   const makeTargets = (w: number, h: number) => {
-    const marginX = clamp(w * 0.05, 16, 34);
-    const marginTop = clamp(h * 0.12, 86, 170);
-    const areaBottom = Math.floor(h * 0.48);
-
-    const baseR = clamp(Math.min(w, h) * 0.06, params.baseR.min, params.baseR.max);
-
-    const areaLeft = marginX;
-    const areaRight = w - marginX;
-    const areaTop = marginTop;
-
-    const normalColors = ["#ff4d6d", "#ffb703", "#3a86ff", "#2ec4b6"];
-    const quizColor = "#b14dff";
+    const area = playArea(w, h);
+    const baseR = clamp(Math.min(w, h) * (w < 520 ? 0.058 : 0.06), params.baseR.min * 0.8, params.baseR.max);
+    const U = speedUnit(h);
 
     const total = params.rows * params.cols;
 
@@ -813,26 +787,22 @@ export default function Game() {
     for (let idx = 0; idx < total; idx++) {
       const isQuiz = quizIdx.has(idx);
       const motion = params.moveSet[idx % params.moveSet.length] as Motion;
-      // ✅ バリエーション：一部の的は2回当てないと壊れない（EASY以外）
+      // 一部の的は2回当てないと壊れない（EASY以外）
       const armored = !isQuiz && difficulty !== "easy" && idx % 6 === 3;
+      const quiz = isQuiz ? quizPoolSafe[idx % quizPoolSafe.length] : null;
 
       let placed: Target | null = null;
 
-      for (let attempt = 0; attempt < 60; attempt++) {
-        const r = baseR * rand(0.88, 1.06) * (armored ? 1.14 : 1);
-        const x = rand(areaLeft + r, areaRight - r);
-        const y = rand(areaTop + r, areaBottom - r);
+      for (let attempt = 0; attempt < 60 && !placed; attempt++) {
+        const fallback = attempt === 59;
+        const r = fallback ? baseR * 0.94 : baseR * rand(0.88, 1.06) * (armored ? 1.14 : 1);
+        const x = rand(area.left + r, area.right - r);
+        const y = rand(area.top + r, area.bottom - r);
 
         const spBase = rand(params.motionSpd[0], params.motionSpd[1]);
         const pxPerSec =
-          clamp(spBase * 220, 120, 340) *
-          (difficulty === "hard" ? 1.15 : difficulty === "normal" ? 1.05 : 0.95);
-
+          clamp(spBase * 220, 120, 340) * U * (difficulty === "hard" ? 1.15 : difficulty === "normal" ? 1.05 : 0.95);
         const ang = rand(0, Math.PI * 2);
-        const vx = Math.cos(ang) * pxPerSec;
-        const vy = Math.sin(ang) * pxPerSec * 0.75;
-
-        const quiz = isQuiz ? quizPoolSafe[idx % quizPoolSafe.length] : null;
 
         const t: Target = {
           id: `t_${idx}_${Math.random().toString(16).slice(2)}`,
@@ -841,52 +811,11 @@ export default function Game() {
           r,
           baseX: x,
           baseY: y,
-          color: isQuiz ? quizColor : armored ? "#f97316" : normalColors[idx % normalColors.length],
-          hp: armored ? 2 : 1,
+          color: isQuiz ? QUIZ_COLOR : armored && !fallback ? ARMOR_COLOR : NORMAL_COLORS[idx % NORMAL_COLORS.length],
+          hp: armored && !fallback ? 2 : 1,
           isQuiz,
           quizId: isQuiz && quiz ? quiz.id : undefined,
-
-          motion,
-          t: rand(0, 100),
-          amp: baseR * rand(0.45, 0.95),
-          spd: spBase,
-
-          dx: rand(-1, 1),
-          dy: rand(-1, 1),
-          driftSpd: rand(0.12, 0.28),
-
-          vx,
-          vy,
-          steerT: rand(0.2, 0.9),
-        };
-
-        if (canPlace(t)) {
-          placed = t;
-          break;
-        }
-      }
-
-      if (!placed) {
-        const r = baseR * 0.94;
-        const x = rand(areaLeft + r, areaRight - r);
-        const y = rand(areaTop + r, areaBottom - r);
-        const spBase = rand(params.motionSpd[0], params.motionSpd[1]);
-        const pxPerSec = clamp(spBase * 200, 120, 320);
-        const ang = rand(0, Math.PI * 2);
-
-        const quiz = isQuiz ? quizPoolSafe[idx % quizPoolSafe.length] : null;
-
-        placed = {
-          id: `t_${idx}_${Math.random().toString(16).slice(2)}`,
-          x,
-          y,
-          r,
-          baseX: x,
-          baseY: y,
-          color: isQuiz ? quizColor : normalColors[idx % normalColors.length],
-          hp: 1,
-          isQuiz,
-          quizId: isQuiz && quiz ? quiz.id : undefined,
+          seed: Math.floor(rand(0, 9999)),
 
           motion,
           t: rand(0, 100),
@@ -901,27 +830,30 @@ export default function Game() {
           vy: Math.sin(ang) * pxPerSec * 0.75,
           steerT: rand(0.2, 0.9),
         };
+
+        if (fallback || canPlace(t)) placed = t;
       }
 
-      list.push(placed);
+      if (placed) list.push(placed);
     }
 
     targetsRef.current = list;
   };
 
   const makeObstacles = (w: number, h: number) => {
+    const U = speedUnit(h);
     const list: Obstacle[] = [];
     for (let i = 0; i < params.obstacleCount; i++) {
-      const ww = clamp(w * rand(0.2, 0.34), 130, 340);
-      const hh = rand(0, 1) < 0.35 ? 14 : 18;
-      const baseY = clamp(h * (0.6 + i * 0.1), Math.floor(h * 0.55), h - 200);
-      const vx = rand(150, 260) * (Math.random() < 0.5 ? -1 : 1);
-      const sway = i % 2 === 1; // 1本おきに上下ゆれ（バリエーション）
-      const amp = sway ? clamp(h * 0.035, 10, 34) : 0;
+      const ww = clamp(w * rand(0.2, 0.3), 90, 260);
+      const hh = 12;
+      const baseY = clamp(h * (0.6 + i * 0.1), h * 0.55, h * 0.72);
+      const vx = rand(150, 260) * U * (Math.random() < 0.5 ? -1 : 1);
+      const sway = i % 2 === 1;
+      const amp = sway ? clamp(h * 0.035, 10, 30) : 0;
 
       list.push({
         id: `o_${i}_${Math.random().toString(16).slice(2)}`,
-        x: rand(ww / 2 + 18, w - ww / 2 - 18),
+        x: rand(ww / 2 + 14, w - ww / 2 - 14),
         y: baseY,
         w: ww,
         h: hh,
@@ -936,16 +868,16 @@ export default function Game() {
   };
 
   /* =========================
-     Reset
+     リセット
   ========================= */
   const resetGame = (keepPhaseIdle = false) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
+    const { w, h } = sizeRef.current;
 
     stopCountdown();
+    if (quizTimerRef.current !== null) {
+      window.clearTimeout(quizTimerRef.current);
+      quizTimerRef.current = null;
+    }
 
     scoreSentRef.current = false;
     couponTriedRef.current = false;
@@ -966,12 +898,15 @@ export default function Game() {
     setFeverOn(false);
     obTRef.current = 0;
     particlesRef.current = [];
+    popupsRef.current = [];
+    trailRef.current = [];
+    shakeRef.current = 0;
 
-    // ✅ rules連動
     multiplierRef.current = rules.startMultiplier;
     setMultiplierUi(rules.startMultiplier);
 
     timeRef.current = rules.timeSec;
+    timeShownRef.current = rules.timeSec;
     setTimeLeft(rules.timeSec);
 
     setActiveQuiz(null);
@@ -981,12 +916,13 @@ export default function Game() {
     keysRef.current.left = false;
     keysRef.current.right = false;
 
-    paddleRef.current = { x: w / 2, y: h - 64, w: clamp(w * 0.24, 110, 190), h: 16 };
+    const pw = clamp(w * 0.26, 92, 168);
+    paddleRef.current = { x: w / 2, y: h - clamp(h * 0.09, 40, 60), w: pw, h: 14 };
 
     ballRef.current = {
       x: w / 2,
-      y: h - 96,
-      r: clamp(w * 0.022, 10, 14),
+      y: paddleRef.current.y - 24,
+      r: clamp(w * 0.022, 8, 11),
       vx: 0,
       vy: 0,
       released: false,
@@ -1001,69 +937,57 @@ export default function Game() {
   };
 
   /* =========================
-     Resize / DPR  ✅ iOS対策：スクロールで高さが変わっても再計算しない
+     サイズ（CSS ピクセルで計算し、描画だけ高解像度にする）
+     iOS：スクロールでアドレスバーが出入りしても高さは計算し直さない
   ========================= */
-  const baseCanvasCssHRef = useRef<number | null>(null);
-  const lastCssWRef = useRef<number>(0);
-  const lastDprRef = useRef<number>(1);
-  const narrowModeRef = useRef<boolean | null>(null);
+  const baseHRef = useRef<number | null>(null);
+  const lastWRef = useRef(0);
+  const lastDprRef = useRef(1);
 
   useEffect(() => {
     const apply = (force = false) => {
       const canvas = canvasRef.current;
-      const wrap = wrapRef.current;
-      if (!canvas || !wrap) return;
+      const board = boardRef.current;
+      if (!canvas || !board) return;
 
-      // ✅ 幅は「canvasの実際の親（canvasShell）」で測る。
-      //    gameWrap は左右パディングを含むので、その幅を渡すと canvas が
-      //    親より広くなり、右端が切れて横方向に潰れて描画されていた。
-      const shell = canvas.parentElement;
-      const rect = (shell ?? wrap).getBoundingClientRect();
-      const cssW = Math.max(1, rect.width);
+      const cssW = Math.max(1, Math.floor(board.getBoundingClientRect().width));
+      const dpr = clamp(window.devicePixelRatio || 1, 1, 2.5);
 
-      const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
-
-      // ✅ スマホ幅では HUD が canvas の上に並ぶ（重ねない）ぶん、
-      //    プレイ領域の高さを少しだけ詰めて 1画面に収める
-      const narrow = cssW <= 700;
-      if (narrowModeRef.current !== narrow) {
-        narrowModeRef.current = narrow;
-        baseCanvasCssHRef.current = null;
-      }
-
-      const widthChanged = Math.abs(cssW - lastCssWRef.current) > 1;
+      const widthChanged = Math.abs(cssW - lastWRef.current) > 1;
       const dprChanged = dpr !== lastDprRef.current;
+      if (!force && baseHRef.current != null && !widthChanged && !dprChanged) return;
 
-      if (force || baseCanvasCssHRef.current == null || widthChanged || dprChanged) {
-        const baseH =
-          baseCanvasCssHRef.current ??
-          Math.min(window.innerHeight * (narrow ? 0.62 : 0.72), 760);
+      const narrow = cssW <= 700;
+      const vh = window.innerHeight;
+      // スマホ：ヘッダー＋HUD を除いた高さにおさめる／パソコン：見やすい縦横比
+      const cssH = Math.round(
+        narrow ? clamp(vh - 150, 400, Math.max(400, cssW * 1.6)) : clamp(Math.min(vh * 0.7, cssW * 0.78), 460, 640),
+      );
 
-        baseCanvasCssHRef.current = baseH;
-        lastCssWRef.current = cssW;
-        lastDprRef.current = dpr;
+      baseHRef.current = cssH;
+      lastWRef.current = cssW;
+      lastDprRef.current = dpr;
+      sizeRef.current = { w: cssW, h: cssH, dpr };
+      bgRef.current = null;
+      clearCellCache();
 
-        canvas.style.width = `${cssW}px`;
-        canvas.style.height = `${baseH}px`;
-        canvas.width = Math.floor(cssW * dpr);
-        canvas.height = Math.floor(baseH * dpr);
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
 
-        resetGame(true);
-        return;
-      }
-
-      const currentW = parseFloat(canvas.style.width || "0");
-      if (Math.abs(currentW - cssW) > 1) {
-        canvas.style.width = `${cssW}px`;
-      }
+      // プレイ中にサイズが変わったら最初の画面に戻す（盤面がずれるため）
+      const p = phaseRef.current;
+      resetGame(p === "idle" || p === "gameover" || p === "timeup");
+      if (p === "gameover" || p === "timeup") setPhase(p);
     };
 
     apply(true);
 
     const onResize = () => apply(false);
     const onOrientation = () => {
-      baseCanvasCssHRef.current = null;
-      apply(true);
+      baseHRef.current = null;
+      window.setTimeout(() => apply(true), 250);
     };
 
     window.addEventListener("resize", onResize);
@@ -1077,176 +1001,14 @@ export default function Game() {
   }, [difficulty, rules.timeSec]);
 
   /* =========================
-     Keyboard
+     クイズ
   ========================= */
-  useEffect(() => {
-    const onDown = (e: KeyboardEvent) => {
-      if (["ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
-      if (e.key === "ArrowLeft") keysRef.current.left = true;
-      if (e.key === "ArrowRight") keysRef.current.right = true;
-
-      if (phaseRef.current === "quiz_prompt") {
-        if (e.key === " ") onQuizConfirm();
-      }
-    };
-
-    const onUp = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft") keysRef.current.left = false;
-      if (e.key === "ArrowRight") keysRef.current.right = false;
-    };
-
-    window.addEventListener("keydown", onDown, { passive: false });
-    window.addEventListener("keyup", onUp);
-    return () => {
-      window.removeEventListener("keydown", onDown as unknown as EventListener);
-      window.removeEventListener("keyup", onUp as unknown as EventListener);
-    };
-  }, []);
-
-  /* =========================
-     Pointer
-  ========================= */
-  const toCanvasX = (clientX: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return clientX;
-    const rect = canvas.getBoundingClientRect();
-    const xCss = clientX - rect.left;
-    const dpr = canvas.width / rect.width;
-    return xCss * dpr;
-  };
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    const pNow = phaseRef.current;
-    if (
-      isControlLocked(pNow) ||
-      pNow === "quiz_prompt" ||
-      pNow === "quiz_result" ||
-      pNow === "gameover" ||
-      pNow === "timeup"
-    ) {
-      return;
-    }
-
-    // ✅ ○×クイズは「タップで選択のみ」。左半分＝ちがう(×)、右半分＝正しい(○)
-    if (pNow === "quiz_play") {
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const w = canvas.width;
-        const x = toCanvasX(e.clientX);
-        resolveQuiz(x < w / 2 ? "X" : "O");
-        return;
-      }
-    }
-
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    pointerRef.current.active = true;
-    pointerRef.current.x = toCanvasX(e.clientX);
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!pointerRef.current.active) return;
-    pointerRef.current.x = toCanvasX(e.clientX);
-  };
-
-  const onPointerUp = () => {
-    pointerRef.current.active = false;
-  };
-
-  /* =========================
-     Countdown
-  ========================= */
-  const runCountdown = (nextPhase: Phase, serveAfter: boolean) => {
-    stopCountdown();
-    const token = ++countdownTokenRef.current;
-
-    setCountdown(3);
-    if (serveAfter && nextPhase === "quiz_play") setPhase("quiz_countdown");
-    else setPhase(serveAfter ? "serve_auto" : "countdown");
-
-    countdownIntervalRef.current = window.setInterval(() => {
-      if (token !== countdownTokenRef.current) {
-        stopCountdown();
-        return;
-      }
-
-      seCount();
-
-      setCountdown((c) => {
-        if (token !== countdownTokenRef.current) return c;
-
-        if (c <= 1) {
-          stopCountdown();
-          if (serveAfter) doAutoServe(nextPhase);
-          else setPhase(nextPhase);
-          return 0;
-        }
-        return c - 1;
-      });
-    }, 650);
-
-    countdownTimeoutRef.current = window.setTimeout(() => {
-      if (token === countdownTokenRef.current) stopCountdown();
-    }, 5000);
-  };
-
-  const doAutoServe = (next: Phase) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const w = canvas.width;
-
-    paddleRef.current.x = w / 2;
-    pointerRef.current.active = false;
-    keysRef.current.left = false;
-    keysRef.current.right = false;
-
-    const p = paddleRef.current;
-    const b = ballRef.current;
-
-    b.released = false;
-    b.x = p.x;
-    b.y = p.y - p.h / 2 - b.r - 8;
-
-    const base = 460;
-    b.vx = 0;
-    b.vy = -base;
-    b.released = true;
-
-    setPhase(next);
-  };
-
-  const startGameFlow = async () => {
-    if (isGuestRef.current) {
-      const ok = await confirmGuestName();
-      if (!ok) return;
-    }
-
-    // ✅ resetGameの中で time/mul を rules でセット済み → 二重セットしない
-    resetGame(true);
-    unlockAudio();
-    seStart();
-    // ✅ スマホでスタート画面を下までスクロールしていても、盤面が見える位置に戻す
-    window.requestAnimationFrame(() => {
-      canvasRef.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
-    runCountdown("playing", true);
-  };
-
-  /* =========================
-     Quiz
-  ========================= */
-  const onQuizConfirm = () => {
-    if (phaseRef.current !== "quiz_prompt") return;
-    // ✅ ○×クイズはタップ選択のみ（ボールは使わない）
-    setPhase("quiz_play");
-  };
-
   const resolveQuiz = (ans: QuizChoice) => {
+    if (phaseRef.current !== "quiz_prompt") return;
     const q = activeQuizRef.current;
     if (!q) return;
 
-    const correct =
-      (ans === "O" && q.correct === "O") || (ans === "X" && q.correct === "X");
+    const correct = ans === q.correct;
 
     let delta = 0;
 
@@ -1276,14 +1038,198 @@ export default function Game() {
     if (correct) seCorrect();
     else seWrong();
 
-    setQuizResult({ correct, delta });
+    setQuizResult({ correct, delta, answer: ans });
     setPhase("quiz_result");
 
-    window.setTimeout(() => {
+    quizTimerRef.current = window.setTimeout(() => {
+      quizTimerRef.current = null;
       setQuizResult(null);
       setActiveQuiz(null);
       runCountdown("playing", true);
-    }, 1200);
+    }, 1500);
+  };
+
+  /* =========================
+     キーボード
+  ========================= */
+  const resolveQuizRef = useRef(resolveQuiz);
+  useEffect(() => {
+    resolveQuizRef.current = resolveQuiz;
+  });
+
+  useEffect(() => {
+    const isTyping = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+    };
+    const onDown = (e: KeyboardEvent) => {
+      if (isTyping(e)) return;
+      const p = phaseRef.current;
+      const k = e.key;
+
+      if (p === "quiz_prompt") {
+        if (k === "ArrowLeft" || k === "x" || k === "X") {
+          e.preventDefault();
+          resolveQuizRef.current("X");
+        } else if (k === "ArrowRight" || k === "o" || k === "O") {
+          e.preventDefault();
+          resolveQuizRef.current("O");
+        }
+        return;
+      }
+
+      const playingish = p !== "idle" && p !== "gameover" && p !== "timeup";
+      if (playingish && ["ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+      if (k === "ArrowLeft" || k === "a" || k === "A") keysRef.current.left = true;
+      if (k === "ArrowRight" || k === "d" || k === "D") keysRef.current.right = true;
+    };
+
+    const onUp = (e: KeyboardEvent) => {
+      const k = e.key;
+      if (k === "ArrowLeft" || k === "a" || k === "A") keysRef.current.left = false;
+      if (k === "ArrowRight" || k === "d" || k === "D") keysRef.current.right = false;
+    };
+
+    window.addEventListener("keydown", onDown, { passive: false });
+    window.addEventListener("keyup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+    };
+  }, []);
+
+  /* =========================
+     タッチ・マウス
+  ========================= */
+  const toBoardX = (clientX: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return clientX;
+    const rect = canvas.getBoundingClientRect();
+    return ((clientX - rect.left) / (rect.width || 1)) * sizeRef.current.w;
+  };
+
+  const canSteer = () => {
+    const p = phaseRef.current;
+    return p === "playing";
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") {
+      pointerRef.current.mouseX = toBoardX(e.clientX);
+      return;
+    }
+    if (!canSteer() && !isControlLocked(phaseRef.current)) return;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    pointerRef.current.active = true;
+    pointerRef.current.id = e.pointerId;
+    pointerRef.current.startX = toBoardX(e.clientX);
+    pointerRef.current.paddleX = paddleRef.current.x;
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") {
+      pointerRef.current.mouseX = toBoardX(e.clientX);
+      return;
+    }
+    const pr = pointerRef.current;
+    if (!pr.active || pr.id !== e.pointerId) return;
+    // 指の移動量 × 1.25（少ない動きでバーを端まで動かせる）
+    const x = toBoardX(e.clientX);
+    const target = pr.paddleX + (x - pr.startX) * 1.25;
+    const { w } = sizeRef.current;
+    const half = paddleRef.current.w / 2 + 10;
+    const clamped = clamp(target, half, w - half);
+    // 端に当たったら基準点を更新（戻すときにすぐ反応するように）
+    if (clamped !== target) {
+      pr.startX = x;
+      pr.paddleX = clamped;
+    }
+    pr.mouseX = null;
+    pointerTargetRef.current = clamped;
+  };
+  const pointerTargetRef = useRef<number | null>(null);
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") return;
+    if (pointerRef.current.id !== e.pointerId) return;
+    pointerRef.current.active = false;
+  };
+
+  const onPointerLeave = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") pointerRef.current.mouseX = null;
+  };
+
+  /* =========================
+     カウントダウン
+  ========================= */
+  const runCountdown = (nextPhase: Phase, serveAfter: boolean) => {
+    stopCountdown();
+    const token = ++countdownTokenRef.current;
+    let c = 3;
+
+    setCountdown(3);
+    setPhase(serveAfter ? "serve_auto" : "countdown");
+
+    countdownIntervalRef.current = window.setInterval(() => {
+      if (token !== countdownTokenRef.current) return;
+      seCount();
+      c -= 1;
+      if (c <= 0) {
+        stopCountdown();
+        setCountdown(0);
+        if (serveAfter) doAutoServe(nextPhase);
+        else setPhase(nextPhase);
+        return;
+      }
+      setCountdown(c);
+    }, 600);
+  };
+
+  const doAutoServe = (next: Phase) => {
+    const { w, h } = sizeRef.current;
+
+    keysRef.current.left = false;
+    keysRef.current.right = false;
+
+    const p = paddleRef.current;
+    const b = ballRef.current;
+
+    // バーの位置はそのまま（指を置いたまま続けられる）。ボールはバーの上から打ち出す
+    p.x = clamp(p.x, p.w / 2 + 10, w - p.w / 2 - 10);
+    b.x = p.x;
+    b.y = p.y - p.h / 2 - b.r - 6;
+    const sp = 460 * speedUnit(h);
+    const ang = rand(-0.22, 0.22);
+    b.vx = Math.sin(ang) * sp;
+    b.vy = -Math.cos(ang) * sp;
+    b.released = true;
+    trailRef.current = [];
+
+    setPhase(next);
+  };
+
+  const scrollToStage = () => {
+    window.requestAnimationFrame(() => {
+      stageRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  };
+
+  const startGameFlow = async () => {
+    if (isGuestRef.current) {
+      const ok = await confirmGuestName();
+      if (!ok) return;
+    }
+
+    resetGame(true);
+    unlockAudio();
+    seStart();
+    hintTRef.current = 3.2;
+    scrollToStage();
+    runCountdown("playing", true);
   };
 
   const quizText = useMemo(() => {
@@ -1292,14 +1238,12 @@ export default function Game() {
   }, [activeQuiz]);
 
   /* =========================
-     ✅ GAME OVER / TIME UP
+     GAME OVER / TIME UP（スコア送信・クーポン発行は従来どおり）
   ========================= */
   useEffect(() => {
     if (phase !== "gameover" && phase !== "timeup") return;
 
-    const nameNow = isGuestRef.current
-      ? getSavedGuestName() ?? displayNameRef.current
-      : displayNameRef.current;
+    const nameNow = isGuestRef.current ? getSavedGuestName() ?? displayNameRef.current : displayNameRef.current;
 
     if (!scoreSentRef.current) {
       scoreSentRef.current = true;
@@ -1352,7 +1296,6 @@ export default function Game() {
       }
 
       if (issuedCoupons.length === 0) {
-        // ✅ 表示だけ：受け取り済み／失敗をお客さんに伝える（報酬対象のときだけ）
         if (lastReason === "already_issued") setCouponUi({ status: "already" });
         else if (failed && rewardRows.length > 0) setCouponUi({ status: "error" });
         else setCouponUi({ status: "idle" });
@@ -1360,10 +1303,7 @@ export default function Game() {
       }
 
       try {
-        sessionStorage.setItem(
-          COUPON_STORAGE_KEY,
-          JSON.stringify(issuedCoupons[issuedCoupons.length - 1]),
-        );
+        sessionStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(issuedCoupons[issuedCoupons.length - 1]));
       } catch {
         // noop
       }
@@ -1380,10 +1320,53 @@ export default function Game() {
   }, [phase, difficulty]);
 
   /* =========================
-     Game loop
+     ゲームループ
   ========================= */
   useEffect(() => {
     let raf = 0;
+
+    const getBg = (w: number, h: number, dpr: number) => {
+      const key = `${w}x${h}@${dpr}`;
+      if (bgRef.current?.key === key) return bgRef.current.canvas;
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      const g = c.getContext("2d");
+      if (g) {
+        g.scale(dpr, dpr);
+        const lin = g.createLinearGradient(0, 0, 0, h);
+        lin.addColorStop(0, "#14122b");
+        lin.addColorStop(1, "#0a0c1a");
+        g.fillStyle = lin;
+        g.fillRect(0, 0, w, h);
+
+        const glow = g.createRadialGradient(w * 0.5, h * 0.18, 0, w * 0.5, h * 0.18, Math.max(w, h) * 0.75);
+        glow.addColorStop(0, "rgba(255,92,138,0.16)");
+        glow.addColorStop(1, "rgba(255,92,138,0)");
+        g.fillStyle = glow;
+        g.fillRect(0, 0, w, h);
+
+        // ドットの格子
+        g.fillStyle = "rgba(255,255,255,0.06)";
+        const step = 26;
+        for (let y = step / 2; y < h; y += step) {
+          for (let x = step / 2; x < w; x += step) {
+            g.beginPath();
+            g.arc(x, y, 1, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+
+        // 下のふち（ここに落とすと終了）
+        const danger = g.createLinearGradient(0, h - 36, 0, h);
+        danger.addColorStop(0, "rgba(255,77,109,0)");
+        danger.addColorStop(1, "rgba(255,77,109,0.22)");
+        g.fillStyle = danger;
+        g.fillRect(0, h - 36, w, 36);
+      }
+      bgRef.current = { key, canvas: c };
+      return c;
+    };
 
     const loop = (ts: number) => {
       raf = requestAnimationFrame(loop);
@@ -1393,41 +1376,37 @@ export default function Game() {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      const w = canvas.width;
-      const h = canvas.height;
+      const { w, h, dpr } = sizeRef.current;
+      const U = speedUnit(h);
 
       const dtRaw = (ts - (lastTsRef.current || ts)) / 1000;
       const dt = Math.min(0.033, Math.max(0.001, dtRaw));
       lastTsRef.current = ts;
+      clockRef.current += dt;
 
       const pNow = phaseRef.current;
 
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#0b0f19";
-      ctx.fillRect(0, 0, w, h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.drawImage(getBg(w, h, dpr), 0, 0, w, h);
 
-      ctx.globalAlpha = 0.1;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(10, 10, w - 20, h - 20);
-      ctx.globalAlpha = 1;
+      // 画面のゆれ（ボールを落としたとき）
+      if (shakeRef.current > 0) {
+        shakeRef.current = Math.max(0, shakeRef.current - dt);
+        const s = shakeRef.current * 18;
+        ctx.translate(rand(-s, s), rand(-s, s));
+      }
 
-      // ✅ フィーバー中の背景演出（グラデはサイズごとにキャッシュ）
+      // フィーバー中の背景
       if (feverTRef.current > 0) {
-        const key = `${w}x${h}`;
-        if (!feverGradRef.current || feverGradRef.current.key !== key) {
-          const g = ctx.createLinearGradient(0, 0, 0, h);
-          g.addColorStop(0, "rgba(255,80,120,0.20)");
-          g.addColorStop(1, "rgba(255,170,0,0.10)");
-          feverGradRef.current = { key, grad: g };
-        }
-        ctx.fillStyle = feverGradRef.current.grad;
+        const pulse = 0.12 + Math.sin(clockRef.current * 8) * 0.05;
+        ctx.fillStyle = `rgba(255,120,60,${pulse})`;
         ctx.fillRect(0, 0, w, h);
       }
 
-      // ✅ time (rules.timeSec 連動)
+      // 時間
       if (pNow === "playing") {
         timeRef.current -= dt;
+        if (hintTRef.current > 0) hintTRef.current -= dt;
         if (feverTRef.current > 0) {
           feverTRef.current -= dt;
           if (feverTRef.current <= 0) {
@@ -1437,21 +1416,23 @@ export default function Game() {
         }
         if (timeRef.current <= 0) {
           timeRef.current = 0;
+          timeShownRef.current = 0;
           setTimeLeft(0);
+          seGameover();
           setPhase("timeup");
         } else {
           const show = Math.ceil(timeRef.current);
-          if (show !== timeLeft) setTimeLeft(show);
+          if (show !== timeShownRef.current) {
+            timeShownRef.current = show;
+            setTimeLeft(show);
+          }
         }
       }
 
-      // targets movement
-      if (pNow === "playing") {
-        const top = clamp(h * 0.12, 86, 170);
-        const bottom = Math.floor(h * 0.48);
-        const left = clamp(w * 0.05, 16, 34);
-        const right = w - left;
+      const area = playArea(w, h);
 
+      // 的の移動
+      if (pNow === "playing") {
         for (const t of targetsRef.current) {
           if (t.hp <= 0) continue;
 
@@ -1461,22 +1442,11 @@ export default function Game() {
 
             const spBase = rand(params.motionSpd[0], params.motionSpd[1]);
             const pxPerSec =
-              clamp(spBase * 240, 140, 380) *
-              (difficulty === "hard"
-                ? 1.25
-                : difficulty === "normal"
-                  ? 1.12
-                  : 1.0);
+              clamp(spBase * 240, 140, 380) * U * (difficulty === "hard" ? 1.25 : difficulty === "normal" ? 1.12 : 1.0);
 
             const a = rand(0, Math.PI * 2);
             const bias =
-              t.motion === "circle"
-                ? 1.05
-                : t.motion === "zigzag"
-                  ? 1.12
-                  : t.motion === "drift"
-                    ? 1.18
-                    : 1.0;
+              t.motion === "circle" ? 1.05 : t.motion === "zigzag" ? 1.12 : t.motion === "drift" ? 1.18 : 1.0;
 
             const nx = Math.cos(a) * pxPerSec * bias;
             const ny = Math.sin(a) * pxPerSec * 0.75 * bias;
@@ -1488,20 +1458,20 @@ export default function Game() {
           t.x += t.vx * dt;
           t.y += t.vy * dt;
 
-          if (t.x - t.r < left) {
-            t.x = left + t.r;
+          if (t.x - t.r < area.left) {
+            t.x = area.left + t.r;
             t.vx = Math.abs(t.vx) * 0.92;
           }
-          if (t.x + t.r > right) {
-            t.x = right - t.r;
+          if (t.x + t.r > area.right) {
+            t.x = area.right - t.r;
             t.vx = -Math.abs(t.vx) * 0.92;
           }
-          if (t.y - t.r < top) {
-            t.y = top + t.r;
+          if (t.y - t.r < area.top) {
+            t.y = area.top + t.r;
             t.vy = Math.abs(t.vy) * 0.92;
           }
-          if (t.y + t.r > bottom) {
-            t.y = bottom - t.r;
+          if (t.y + t.r > area.bottom) {
+            t.y = area.bottom - t.r;
             t.vy = -Math.abs(t.vy) * 0.92;
           }
         }
@@ -1539,268 +1509,240 @@ export default function Game() {
         }
       }
 
-      // obstacles movement
+      // 障害物の移動
       if (pNow === "playing") {
         obTRef.current += dt;
-        const oyMin = Math.floor(h * 0.52);
-        const oyMax = h - 150;
         for (const o of obstaclesRef.current) {
           o.x += o.vx * dt;
-          if (o.x - o.w / 2 < 18) {
-            o.x = 18 + o.w / 2;
+          if (o.x - o.w / 2 < 12) {
+            o.x = 12 + o.w / 2;
             o.vx *= -1;
           }
-          if (o.x + o.w / 2 > w - 18) {
-            o.x = w - 18 - o.w / 2;
+          if (o.x + o.w / 2 > w - 12) {
+            o.x = w - 12 - o.w / 2;
             o.vx *= -1;
           }
           if (o.amp && o.baseY != null) {
-            o.y = clamp(
-              o.baseY + Math.sin(obTRef.current * (o.spd ?? 1) + (o.phase ?? 0)) * o.amp,
-              oyMin,
-              oyMax,
-            );
+            o.y = clamp(o.baseY + Math.sin(obTRef.current * (o.spd ?? 1) + (o.phase ?? 0)) * o.amp, h * 0.52, h * 0.76);
           }
         }
       }
 
-      // paddle
+      // バー（カウントダウン中も動かせる）
       const p = paddleRef.current;
-      if (
-        isControlLocked(pNow) ||
-        pNow === "quiz_prompt" ||
-        pNow === "quiz_result" ||
-        pNow === "gameover" ||
-        pNow === "timeup"
-      ) {
-        pointerRef.current.active = false;
-        keysRef.current.left = false;
-        keysRef.current.right = false;
-        p.x = w / 2;
-      } else if (pNow === "playing" || pNow === "quiz_play") {
-        if (pointerRef.current.active) {
-          p.x = pointerRef.current.x;
+      const half = p.w / 2 + 10;
+      if (pNow === "playing" || isControlLocked(pNow)) {
+        const pr = pointerRef.current;
+        let goal: number | null = null;
+        if (pr.active && pointerTargetRef.current != null) goal = pointerTargetRef.current;
+        else if (pr.mouseX != null) goal = pr.mouseX;
+
+        if (goal != null) {
+          // 少しだけなめらかに追従（ガタつき防止・遅れはほぼなし）
+          p.x += (goal - p.x) * Math.min(1, dt * 30);
         } else {
-          const speed = 860;
+          const speed = 820 * U;
           let vx = 0;
           if (keysRef.current.left) vx -= speed;
           if (keysRef.current.right) vx += speed;
           p.x += vx * dt;
         }
-        p.x = clamp(p.x, p.w / 2 + 14, w - p.w / 2 - 14);
+        p.x = clamp(p.x, half, w - half);
+      } else if (pNow === "idle") {
+        p.x = w / 2;
+        pointerTargetRef.current = null;
       }
+      if (!pointerRef.current.active) pointerTargetRef.current = null;
 
-      // ball
+      // ボール
       const b = ballRef.current;
-      if (!b.released) {
+      if (!b.released || isControlLocked(pNow)) {
         b.x = p.x;
-        b.y = p.y - p.h / 2 - b.r - 8;
-        b.vx = 0;
-        b.vy = 0;
+        b.y = p.y - p.h / 2 - b.r - 6;
       }
 
-      if ((pNow === "playing" || pNow === "quiz_play") && b.released) {
-        const minSp = 380;
-        const maxSp = 700;
+      if (pNow === "playing" && b.released) {
+        const minSp = 380 * U;
+        const maxSp = 700 * U;
 
         const speed = Math.hypot(b.vx, b.vy);
         const stepDist = clamp(b.r * 0.45, 3, 9);
-        const steps = clamp(Math.ceil((speed * dt) / stepDist), 1, 10);
+        const steps = clamp(Math.ceil((speed * dt) / stepDist), 1, 12);
         const stepDt = dt / steps;
 
         for (let si = 0; si < steps; si++) {
           b.x += b.vx * stepDt;
           b.y += b.vy * stepDt;
 
-          if (b.x - b.r < 14) {
-            b.x = 14 + b.r;
+          if (b.x - b.r < 6) {
+            b.x = 6 + b.r;
             b.vx = Math.abs(b.vx);
           }
-          if (b.x + b.r > w - 14) {
-            b.x = w - 14 - b.r;
+          if (b.x + b.r > w - 6) {
+            b.x = w - 6 - b.r;
             b.vx = -Math.abs(b.vx);
           }
-          if (b.y - b.r < 14) {
-            b.y = 14 + b.r;
+          if (b.y - b.r < 6) {
+            b.y = 6 + b.r;
             b.vy = Math.abs(b.vy);
           }
 
-          // paddle collision
-          const px1 = p.x - p.w / 2;
-          const px2 = p.x + p.w / 2;
+          // バーとの当たり（少し広めに判定して打ち返しやすく）
+          const grace = 4;
+          const px1 = p.x - p.w / 2 - grace;
+          const px2 = p.x + p.w / 2 + grace;
           const py1 = p.y - p.h / 2;
           const py2 = p.y + p.h / 2;
 
-          if (circleRectHit(b.x, b.y, b.r, px1, py1, px2, py2) && b.vy > 0) {
+          if (b.vy > 0 && circleRectHit(b.x, b.y, b.r, px1, py1, px2, py2)) {
             b.y = py1 - b.r - 1;
 
-            const hit = (b.x - p.x) / (p.w / 2);
-            b.vy = -Math.abs(b.vy);
-            b.vx += hit * 320;
-
-            const sp = Math.hypot(b.vx, b.vy);
-            const targetSp = clamp(sp, minSp, maxSp);
-            const k = targetSp / (sp || 1);
-            b.vx *= k;
-            b.vy *= k;
+            // 当たった位置で角度が決まる（端ほど斜め）
+            const hit = clamp((b.x - p.x) / (p.w / 2), -1, 1);
+            const sp = clamp(Math.hypot(b.vx, b.vy), minSp, maxSp);
+            const ang = hit * 1.05; // 最大 約60°
+            b.vx = Math.sin(ang) * sp;
+            b.vy = -Math.cos(ang) * sp;
+            spawnBurst(b.x, py1, "#ffd1df", 4);
           }
 
-          // obstacles collision
-          if (pNow === "playing") {
-            for (const o of obstaclesRef.current) {
-              const ox1 = o.x - o.w / 2;
-              const ox2 = o.x + o.w / 2;
-              const oy1 = o.y - o.h / 2;
-              const oy2 = o.y + o.h / 2;
+          // 障害物
+          for (const o of obstaclesRef.current) {
+            const ox1 = o.x - o.w / 2;
+            const ox2 = o.x + o.w / 2;
+            const oy1 = o.y - o.h / 2;
+            const oy2 = o.y + o.h / 2;
 
-              if (circleRectHit(b.x, b.y, b.r, ox1, oy1, ox2, oy2)) {
-                resolveCircleRectBounce(b, ox1, oy1, ox2, oy2);
-              }
+            if (circleRectHit(b.x, b.y, b.r, ox1, oy1, ox2, oy2)) {
+              resolveCircleRectBounce(b, ox1, oy1, ox2, oy2);
             }
           }
 
-          // quiz arena collision
-          if (pNow === "quiz_play") {
-            const barW = clamp(Math.min(w, h) * 0.6, 220, 440);
-            const barH = 16;
-            const barX = w / 2;
-            const barY = h * 0.52;
+          // 的に当たったとき
+          for (const t of targetsRef.current) {
+            if (t.hp <= 0) continue;
 
-            const hx1 = barX - barW / 2;
-            const hx2 = barX + barW / 2;
-            const hy1 = barY - barH / 2;
-            const hy2 = barY + barH / 2;
+            const rr = b.r + t.r;
+            if (dist2(b.x, b.y, t.x, t.y) <= rr * rr) {
+              b.vy *= -1;
+              t.hp -= 1;
+              seHit();
 
-            const vW = 16;
-            const vx1 = barX - vW / 2;
-            const vx2 = barX + vW / 2;
+              if (t.hp <= 0) {
+                spawnBurst(t.x, t.y, t.color, t.isQuiz ? 16 : 12);
+                if (!t.isQuiz) {
+                  comboRef.current += 1;
+                  setComboUi(comboRef.current);
+                  seCombo(comboRef.current);
 
-            const vy2 = hy1;
-            const vy1 = 14;
+                  const fever = feverTRef.current > 0;
+                  const comboBonus = 1 + Math.min(comboRef.current - 1, 10) * 0.1;
+                  const add = Math.round(
+                    rules.hitBaseScore * multiplierRef.current * (fever ? FEVER_MULT : 1) * comboBonus,
+                  );
+                  scoreRef.current += add;
+                  setScore(scoreRef.current);
+                  spawnPopup(t.x, t.y - t.r * 0.4, `+${add}`, fever ? "#ffc65c" : "#ffffff");
 
-            let hit = false;
-
-            if (circleRectHit(b.x, b.y, b.r, hx1, hy1, hx2, hy2)) {
-              resolveCircleRectBounce(b, hx1, hy1, hx2, hy2);
-              hit = true;
-            }
-            if (circleRectHit(b.x, b.y, b.r, vx1, vy1, vx2, vy2)) {
-              resolveCircleRectBounce(b, vx1, vy1, vx2, vy2);
-              hit = true;
-            }
-
-            if (hit) {
-              const sp = Math.hypot(b.vx, b.vy);
-              const targetSp = clamp(sp, minSp, maxSp);
-              const k = targetSp / (sp || 1);
-              b.vx *= k;
-              b.vy *= k;
-            }
-          }
-
-          // target hits / scoring
-          if (pNow === "playing") {
-            for (const t of targetsRef.current) {
-              if (t.hp <= 0) continue;
-
-              const rr = b.r + t.r;
-              if (dist2(b.x, b.y, t.x, t.y) <= rr * rr) {
-                b.vy *= -1;
-                t.hp -= 1;
-                seHit();
-
-                if (t.hp <= 0) {
-                  spawnBurst(t.x, t.y, t.color, t.isQuiz ? 14 : 9);
-                  if (!t.isQuiz) {
-                    // ✅ コンボ＆フィーバー
-                    comboRef.current += 1;
-                    setComboUi(comboRef.current);
-                    seCombo(comboRef.current);
-
-                    const fever = feverTRef.current > 0;
-                    const comboBonus = 1 + Math.min(comboRef.current - 1, 10) * 0.1;
-                    const add = Math.round(
-                      rules.hitBaseScore * multiplierRef.current * (fever ? FEVER_MULT : 1) * comboBonus,
-                    );
-                    scoreRef.current += add;
-                    setScore(scoreRef.current);
-
-                    if (!fever && comboRef.current >= FEVER_AT) {
-                      feverTRef.current = FEVER_SEC;
-                      setFeverOn(true);
-                      seFever();
-                    }
-                  } else {
-                    const q = getQuizById(t.quizId);
-                    setActiveQuiz(q);
-                    b.released = false;
-                    setPhase("quiz_prompt");
+                  if (!fever && comboRef.current >= FEVER_AT) {
+                    feverTRef.current = FEVER_SEC;
+                    setFeverOn(true);
+                    seFever();
                   }
+                } else {
+                  const q = getQuizById(t.quizId);
+                  setActiveQuiz(q);
+                  activeQuizRef.current = q;
+                  b.released = false;
+                  keysRef.current.left = false;
+                  keysRef.current.right = false;
+                  pointerRef.current.active = false;
+                  setPhase("quiz_prompt");
                 }
-                b.y += b.vy * 0.01;
-                break;
+              } else {
+                spawnBurst(b.x, b.y, "#ffffff", 5);
               }
-            }
-
-            const remain = targetsRef.current.filter((x) => x.hp > 0).length;
-            if (remain === 0) {
-              // ✅ rules.ts のボーナス
-              scoreRef.current += rules.clearBonus;
-              setScore(scoreRef.current);
-              makeTargets(w, h);
+              b.y += b.vy * 0.01;
+              break;
             }
           }
 
-          // ball lost
-          if (b.y - b.r > h + 28) {
-            if (pNow === "playing") {
-              comboRef.current = 0;
-              setComboUi(0);
-              feverTRef.current = 0;
-              setFeverOn(false);
-              seGameover();
-              setPhase("gameover");
-            } else if (pNow === "quiz_play") {
-              b.released = false;
-              runCountdown("quiz_play", true);
-            }
+          if (phaseRef.current !== "playing") break;
+
+          const remain = targetsRef.current.filter((x) => x.hp > 0).length;
+          if (remain === 0) {
+            scoreRef.current += rules.clearBonus;
+            setScore(scoreRef.current);
+            spawnPopup(w / 2, h * 0.3, `ALL CLEAR +${rules.clearBonus}`, "#7cffb2");
+            makeTargets(w, h);
+          }
+
+          // ボールを落とした
+          if (b.y - b.r > h + 20) {
+            comboRef.current = 0;
+            setComboUi(0);
+            feverTRef.current = 0;
+            setFeverOn(false);
+            shakeRef.current = 0.35;
+            seGameover();
+            setPhase("gameover");
             break;
           }
         }
+
+        // 軌跡
+        trailRef.current.push({ x: b.x, y: b.y });
+        if (trailRef.current.length > 10) trailRef.current.shift();
       }
 
-      // draw obstacles
-      if (pNow === "playing") {
+      /* ---------- 描画 ---------- */
+
+      // 障害物
+      if (pNow !== "idle") {
         for (const o of obstaclesRef.current) {
           ctx.save();
-          ctx.globalAlpha = 0.75;
-          ctx.fillStyle = "rgba(255,255,255,0.18)";
-          roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 10);
+          ctx.fillStyle = "rgba(180,190,255,0.16)";
+          ctx.strokeStyle = "rgba(200,210,255,0.45)";
+          ctx.lineWidth = 1.5;
+          roundRect(ctx, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, o.h / 2);
           ctx.fill();
+          ctx.stroke();
           ctx.restore();
         }
       }
 
-      // draw targets
-      if (pNow === "playing" || pNow === "idle" || pNow === "countdown" || pNow === "serve_auto") {
+      // 的
+      if (pNow !== "quiz_prompt" && pNow !== "quiz_result") {
+        const tNow = clockRef.current;
         for (const t of targetsRef.current) {
           if (t.hp <= 0) continue;
-          drawCell(ctx, t.x, t.y, t.r, t.color);
+          drawCell(ctx, t.x, t.y, t.r, t.color, t.seed, dpr);
 
           if (t.hp > 1) {
+            // 2回当てる的：回る点線の輪
             ctx.save();
             ctx.strokeStyle = "rgba(255,255,255,0.9)";
-            ctx.lineWidth = 3;
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([6, 5]);
+            ctx.lineDashOffset = -tNow * 20;
             ctx.beginPath();
-            ctx.arc(t.x, t.y, t.r - 3, 0, Math.PI * 2);
+            ctx.arc(t.x, t.y, t.r + 6, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
 
           if (t.isQuiz) {
             ctx.save();
-            ctx.fillStyle = "rgba(255,255,255,0.9)";
-            ctx.font = `900 ${Math.max(12, t.r)}px system-ui`;
+            const pulse = 1 + Math.sin(tNow * 5) * 0.06;
+            ctx.strokeStyle = "rgba(214,186,255,0.8)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, (t.r + 6) * pulse, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
+            ctx.shadowColor = "rgba(0,0,0,0.45)";
+            ctx.shadowBlur = 6;
+            ctx.font = `900 ${Math.max(14, t.r * 1.05)}px system-ui, sans-serif`;
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText("?", t.x, t.y + 1);
@@ -1809,80 +1751,47 @@ export default function Game() {
         }
       }
 
-      // draw quiz stage（○×＝タップで選択のみ）
-      if (pNow === "quiz_play") {
-        const rBig = clamp(Math.min(w, h) * 0.1 * 1.65, 78, 150);
-        const yBig = h * 0.34;
-
-        drawBigXTarget(ctx, w * 0.32, yBig, rBig);
-        drawBigOTarget(ctx, w * 0.68, yBig, rBig);
-
-        // ✅ スマホでも読める大きさに（devicePixelRatio を考慮）
-        const dprNow = Math.max(1, w / (canvas.getBoundingClientRect().width || w));
-        const labelFs = Math.max(17 * dprNow, Math.min(w, h) * 0.04);
-        ctx.save();
-        ctx.fillStyle = "rgba(255,255,255,0.95)";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.font = `800 ${labelFs}px system-ui`;
-        ctx.fillText("✕ ちがう", w * 0.32, yBig + rBig + 12);
-        ctx.fillText("◯ 正しい", w * 0.68, yBig + rBig + 12);
-        ctx.restore();
-
-        // 問題文
-        const q = activeQuizRef.current;
-        if (q) {
-          const txt = ensureQuizSuffix(q.statement);
-          const fs = Math.max(16 * dprNow, Math.min(w, h) * 0.036);
-          ctx.save();
-          ctx.font = `900 ${fs}px system-ui`;
-          const maxW = w * 0.86;
-          const lines = wrapText(ctx, txt, maxW).slice(0, 3);
-          const boxH = lines.length * (fs + 4) + 16;
-          ctx.fillStyle = "rgba(10,14,24,0.78)";
-          roundRect(ctx, w / 2 - maxW / 2 - 8, 12, maxW + 16, boxH, 12);
+      // ボールの軌跡
+      if (pNow === "playing" && trailRef.current.length > 1) {
+        const tr = trailRef.current;
+        for (let i = 0; i < tr.length - 1; i++) {
+          const k = (i + 1) / tr.length;
+          ctx.globalAlpha = k * 0.35;
+          ctx.fillStyle = feverTRef.current > 0 ? "#ffb547" : "#ff8fb1";
+          ctx.beginPath();
+          ctx.arc(tr[i].x, tr[i].y, b.r * k * 0.9, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          lines.forEach((ln, i) => ctx.fillText(ln, w / 2, 20 + i * (fs + 4)));
-          ctx.restore();
         }
-
-        // タップ案内
-        ctx.save();
-        ctx.fillStyle = "rgba(255,255,255,0.8)";
-        ctx.font = `800 ${labelFs}px system-ui`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
-        ctx.fillText("左＝ちがう／右＝正しい をタップ", w / 2, h - 18);
-        ctx.restore();
+        ctx.globalAlpha = 1;
       }
 
-      // draw paddle（○×クイズ中は非表示）
-      if (pNow !== "quiz_play") {
+      // バー
+      if (pNow !== "idle" && pNow !== "gameover" && pNow !== "timeup") {
         ctx.save();
-        ctx.globalAlpha = 0.88;
-        ctx.fillStyle = "#e6e6e6";
-        roundRect(ctx, p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 12);
+        ctx.shadowColor = feverTRef.current > 0 ? "rgba(255,181,71,0.85)" : "rgba(255,92,138,0.75)";
+        ctx.shadowBlur = 18;
+        const pg = ctx.createLinearGradient(0, p.y - p.h / 2, 0, p.y + p.h / 2);
+        pg.addColorStop(0, "#ffffff");
+        pg.addColorStop(1, feverTRef.current > 0 ? "#ffd38a" : "#ffc2d4");
+        ctx.fillStyle = pg;
+        roundRect(ctx, p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // draw ball（○×クイズ中は非表示）
-      if (pNow !== "quiz_play") {
+      // ボール
+      if (pNow !== "idle" && pNow !== "quiz_prompt" && pNow !== "quiz_result") {
+        ctx.save();
+        ctx.shadowColor = "rgba(255,255,255,0.9)";
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
         ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(b.x - b.r * 0.25, b.y - b.r * 0.25, b.r * 0.35, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0,0,0,0.12)";
-        ctx.fill();
+        ctx.restore();
       }
 
-      // ✅ パーティクル（ヒット演出）
+      // パーティクル
       if (particlesRef.current.length) {
         const ps = particlesRef.current;
         for (let i = ps.length - 1; i >= 0; i--) {
@@ -1894,69 +1803,69 @@ export default function Game() {
           }
           pt.x += pt.vx * dt;
           pt.y += pt.vy * dt;
-          pt.vy += 420 * dt;
+          pt.vx *= 0.98;
+          pt.vy += 380 * dt;
           const a = Math.max(0, pt.life / pt.max);
           ctx.globalAlpha = a;
           ctx.fillStyle = pt.color;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 3 * a + 1, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, 3.2 * a + 0.8, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.globalAlpha = 1;
       }
 
-      // countdown overlay
-      if (pNow === "countdown" || pNow === "serve_auto" || pNow === "quiz_countdown") {
+      // 得点のポップアップ
+      if (popupsRef.current.length) {
+        const ps = popupsRef.current;
         ctx.save();
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
-        ctx.fillRect(0, 0, w, h);
-
-        ctx.fillStyle = "#fff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = `900 ${Math.max(52, Math.min(w, h) * 0.12)}px system-ui`;
-        ctx.fillText(String(countdown), w / 2, h / 2 - 10);
-
-        ctx.font = `800 ${Math.max(14, Math.min(w, h) * 0.028)}px system-ui`;
-        ctx.fillStyle = "rgba(255,255,255,0.8)";
-        const sub = pNow === "quiz_countdown" ? "クイズ開始…" : "スタート…";
-        ctx.fillText(sub, w / 2, h / 2 + 44);
+        for (let i = ps.length - 1; i >= 0; i--) {
+          const pp = ps[i];
+          pp.life -= dt;
+          if (pp.life <= 0) {
+            ps.splice(i, 1);
+            continue;
+          }
+          const k = pp.life / pp.max;
+          pp.y -= 42 * dt;
+          ctx.globalAlpha = Math.min(1, k * 1.6);
+          const fs = 15 + (1 - k) * 3;
+          ctx.font = `900 ${fs}px system-ui, sans-serif`;
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "rgba(10,12,26,0.75)";
+          ctx.strokeText(pp.text, pp.x, pp.y);
+          ctx.fillStyle = pp.color;
+          ctx.fillText(pp.text, pp.x, pp.y);
+        }
         ctx.restore();
+        ctx.globalAlpha = 1;
       }
 
-      // quiz result overlay
-      if (pNow === "quiz_result" && quizResult) {
+      // 操作ヒント（スタート直後だけ）
+      if ((pNow === "playing" || pNow === "serve_auto") && hintTRef.current > 0) {
+        const a = Math.min(1, hintTRef.current);
         ctx.save();
-        ctx.fillStyle = "rgba(0,0,0,0.45)";
-        ctx.fillRect(0, 0, w, h);
-
-        ctx.fillStyle = "rgba(12,16,28,0.96)";
-        roundRect(ctx, w * 0.18, h * 0.38, w * 0.64, h * 0.18, 18);
-        ctx.fill();
-
-        ctx.fillStyle = quizResult.correct ? "#7cffb2" : "#ff8fa3";
+        ctx.globalAlpha = a * 0.85;
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 13px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `900 ${Math.max(26, Math.min(w, h) * 0.055)}px system-ui`;
-        ctx.fillText(quizResult.correct ? "正解！" : "不正解…", w / 2, h * 0.44);
-
-        ctx.fillStyle = "rgba(255,255,255,0.85)";
-        ctx.font = "800 16px system-ui";
-        const s = quizResult.delta >= 0 ? `+${quizResult.delta}` : `${quizResult.delta}`;
-        ctx.fillText(`${s} / x${multiplierRef.current.toFixed(1)}`, w / 2, h * 0.5);
+        ctx.textBaseline = "top";
+        const isTouch = window.matchMedia?.("(pointer: coarse)").matches;
+        ctx.fillText(
+          isTouch ? "◀  画面のどこでも 左右にスライド  ▶" : "◀  マウス または ← → キーで操作  ▶",
+          w / 2,
+          p.y + p.h / 2 + 10,
+        );
         ctx.restore();
       }
     };
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [difficulty, timeLeft, countdown, quizResult, params, rules, quizPoolSafe]);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => resetGame(true), 0);
-    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [difficulty, rules.timeSec]);
+  }, [difficulty, params, rules, quizPoolSafe]);
 
   const gameTitle = "がん細胞をたおして、乳がんについて学ぼう！";
   const lockEndButtons = couponUi.status === "issuing" || couponUi.status === "issued";
@@ -1965,345 +1874,406 @@ export default function Game() {
   const savedGuest = (getSavedGuestName() ?? "").trim();
   const needGuestName = isGuest && (guestEditing || !savedGuest);
 
-  // ✅ この難易度で表示する報酬（期限切れは非表示）
+  // この難易度で表示する報酬（期限切れは非表示）
   const visibleRewards = rewardRows
     .filter((r) => !rewardHideIds.has(r.id) && rewardDifficultyMatches(r, difficulty))
     .slice()
     .sort((a, b) => Number(a.score_threshold) - Number(b.score_threshold));
 
   const isOver = phase === "gameover" || phase === "timeup";
+  const isMenu = phase === "idle" || isOver;
   const nextReward = isOver ? pickNextReward(rewardRows, score, difficulty) : null;
   const timeLow = phase === "playing" && timeLeft <= 10;
+  const timePct = clamp(timeLeft / (rules.timeSec || 60), 0, 1) * 100;
+  const showCountdown = (phase === "countdown" || phase === "serve_auto" || phase === "quiz_countdown") && countdown > 0;
 
   return (
     <div className="gamePage">
       <SiteHeader />
 
       <main className="gameMain">
-        <div className="gameWrap" ref={wrapRef}>
-          <div className={`canvasShell${phase === "idle" || isOver ? " is-flow" : ""}`}>
-            <div className="hudBar">
-              <div className="hudItem hudDiff" title="難易度">{difficulty.toUpperCase()}</div>
-              <div
-                className={`hudItem hudTime${timeLow ? " is-low" : ""}`}
-                aria-label={`残り時間 ${timeLeft}秒`}
-              >
-                <span className="hudLabel">残り</span>
-                {timeLeft}
-                <span className="hudUnit">秒</span>
+        <div className="gameWrap">
+          <section
+            ref={stageRef}
+            className={`gStage${isMenu ? " is-menu" : ""}${feverOn ? " is-fever" : ""}`}
+            aria-label="ゲーム"
+          >
+            {/* ---------- HUD ---------- */}
+            <div className="gHud" aria-hidden={isMenu}>
+              <div className={`gHudTime${timeLow ? " is-low" : ""}`} aria-label={`残り時間 ${timeLeft}秒`}>
+                <span className="gHudTimeNum">{timeLeft}</span>
+                <span className="gHudTimeUnit">秒</span>
               </div>
-              <div className="hudItem hudScore">
-                <ScoreText score={score} />
+
+              <div className="gHudScore" aria-label={`スコア ${score}点`}>
+                <span className="gHudLabel">SCORE</span>
+                <span className="gHudScoreNum" key={score}>
+                  {score.toLocaleString("ja-JP")}
+                </span>
               </div>
-              <div className="hudItem hudMult" title="得点倍率（クイズ正解で上がる）">
-                <span className="hudLabel">倍率</span>
-                <MultiplierText multiplier={multiplierUi} />
+
+              <div className="gHudMult" title="得点倍率（クイズ正解で上がる）">
+                <span className="gHudLabel">倍率</span>
+                <span className="gHudMultNum">×{multiplierUi.toFixed(1)}</span>
               </div>
-              {comboUi >= 2 && (
-                <div className={`hudItem hudCombo${feverOn ? " is-fever" : ""}`}>
-                  {feverOn ? "🔥FEVER ×2" : `${comboUi}コンボ`}
-                </div>
-              )}
+
               <button
                 type="button"
-                className="hudItem hudMute"
+                className="gIconBtn"
                 onClick={toggleMute}
                 aria-label={mutedUi ? "サウンドをONにする" : "サウンドをOFFにする"}
                 title={mutedUi ? "サウンド：OFF" : "サウンド：ON"}
               >
-                {mutedUi ? "🔇" : "🔊"}
+                <SoundIcon muted={mutedUi} />
               </button>
+
+              <div className="gTimeBar" aria-hidden="true">
+                <i className={timeLow ? "is-low" : ""} style={{ width: `${timePct}%` }} />
+              </div>
             </div>
 
-            <canvas
-              ref={canvasRef}
-              className="gameCanvas"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            />
+            {/* ---------- 盤面 ---------- */}
+            <div className="gBoard" ref={boardRef}>
+              <canvas
+                ref={canvasRef}
+                className="gameCanvas"
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                onPointerLeave={onPointerLeave}
+              />
 
-            {phase === "idle" && (
-              <div className="overlay is-flow">
-                <div className="overlayCard">
-                  <div className="gStartGrid">
-                    <div className="gStartLeft">
-                      <div className="overlayTitle">{gameTitle}</div>
+              {/* コンボ／フィーバー */}
+              {phase === "playing" && comboUi >= 2 && (
+                <div className={`gCombo${feverOn ? " is-fever" : ""}`} key={feverOn ? "fever" : comboUi}>
+                  {feverOn ? (
+                    <>
+                      <b>FEVER</b> 得点×{FEVER_MULT}
+                    </>
+                  ) : (
+                    <>
+                      <b>{comboUi}</b> COMBO
+                    </>
+                  )}
+                </div>
+              )}
 
-                      {/* ✅ 遊び方（ひと目で分かる3行） */}
-                      <ul className="gQuickRules">
-                        <li>
-                          <span className="ico" aria-hidden="true">↔</span>
-                          バーを左右に動かして、ボールを打ち返そう
-                        </li>
-                        <li>
-                          <span className="ico" aria-hidden="true">●</span>
-                          的に当てると得点。「?」の的は○×クイズ
-                        </li>
-                        <li>
-                          <span className="ico" aria-hidden="true">⏱</span>
-                          ボールを落とすか、{rules.timeSec}秒で終了
-                        </li>
-                      </ul>
+              {/* カウントダウン */}
+              {showCountdown && (
+                <div className="gCountdown" aria-live="polite">
+                  <span key={countdown}>{countdown}</span>
+                  <small>バーを動かして準備！</small>
+                </div>
+              )}
 
-                      {/* ① 名前 */}
-                      <div className={`gStep${needGuestName ? " is-current" : " is-done"}`}>
-                        <div className="gStepHead">
-                          <span className="gStepNum">1</span>
-                          <span className="gStepTitle">
-                            {isGuest ? "名前を決める" : "プレイヤー"}
-                          </span>
-                          <span className="gStepNote">ランキングに表示されます</span>
-                        </div>
+              {/* ○×クイズ：ボタンを押すだけで回答 */}
+              {(phase === "quiz_prompt" || phase === "quiz_result") && activeQuiz && (
+                <div className="gQuiz" role="dialog" aria-label="○×クイズ">
+                  <div className="gQuizCard">
+                    <div className="gQuizTag">○×クイズ</div>
+                    <div className="gQuizQ">{quizText}</div>
 
-                        {!isGuest ? (
-                          <div className="gNameRow">
-                            <div className="gNameValue">{displayNameRef.current}</div>
-                            <span className="gStepOk">ログイン中</span>
-                          </div>
-                        ) : !guestEditing ? (
-                          <div className="gNameRow">
-                            <div className="gNameValue">{savedGuest || guestName || "ゲスト"}</div>
-                            <button
-                              type="button"
-                              className="gSmallBtn"
-                              onClick={() => {
-                                setGuestEditing(true);
-                                setGuestMsg(null);
-                              }}
-                            >
-                              変更
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <input
-                              className="gameNameInput"
-                              value={guestName}
-                              onChange={(e) => {
-                                setGuestName(e.target.value);
-                                setGuestMsg(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && !guestBusy) void confirmGuestName();
-                              }}
-                              placeholder="ニックネーム（1〜12文字）"
-                              maxLength={24}
-                              aria-label="ニックネーム"
-                            />
-                            <div className="gNameBtns">
-                              <button
-                                type="button"
-                                className="gPrimaryBtn"
-                                disabled={guestBusy}
-                                onClick={() => void confirmGuestName()}
-                              >
-                                {guestBusy ? (
-                                  <>
-                                    <span className="btn-spinner" />
-                                    確認中…
-                                  </>
-                                ) : (
-                                  "この名前で決定"
-                                )}
-                              </button>
-                              {savedGuest ? (
-                                <button
-                                  type="button"
-                                  className="gSmallBtn"
-                                  onClick={() => {
-                                    setGuestName(savedGuest);
-                                    setGuestEditing(false);
-                                    setGuestMsg(null);
-                                  }}
-                                >
-                                  キャンセル
-                                </button>
-                              ) : null}
-                            </div>
-                          </>
-                        )}
-
-                        {guestMsg ? (
-                          <div
-                            className={`gNameMsg${guestMsg.startsWith("OK") ? " ok" : " ng"}`}
-                            role={guestMsg.startsWith("OK") ? "status" : "alert"}
-                          >
-                            {guestMsg}
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* ② 難易度 */}
-                      <div className="gStep">
-                        <div className="gStepHead">
-                          <span className="gStepNum">2</span>
-                          <span className="gStepTitle">難易度を選ぶ</span>
-                        </div>
-                        <div className="gDiffRow" role="radiogroup" aria-label="難易度">
-                          {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              role="radio"
-                              aria-checked={difficulty === d}
-                              className={`diffBtn diff-${d}${difficulty === d ? " on" : ""}`}
-                              onClick={() => setDifficulty(d)}
-                            >
-                              <span className="diffEn">{d.toUpperCase()}</span>
-                              <span className="diffJa">{DIFF_LABEL_JA[d]}</span>
-                            </button>
-                          ))}
-                        </div>
-                        <div className="diffDesc">{DIFF_DESC[difficulty]}</div>
-                      </div>
-
-                      {/* ③ START */}
+                    <div className="gQuizBtns">
                       <button
                         type="button"
-                        className="gStartBtn"
-                        onClick={() => void startGameFlow()}
-                        disabled={needGuestName}
+                        className={`gQuizBtn is-x${quizResult?.answer === "X" ? " is-picked" : ""}`}
+                        onClick={() => resolveQuiz("X")}
+                        disabled={phase !== "quiz_prompt"}
                       >
-                        ▶ START
+                        <span className="mark">✕</span>
+                        <span className="lbl">ちがう</span>
                       </button>
+                      <button
+                        type="button"
+                        className={`gQuizBtn is-o${quizResult?.answer === "O" ? " is-picked" : ""}`}
+                        onClick={() => resolveQuiz("O")}
+                        disabled={phase !== "quiz_prompt"}
+                      >
+                        <span className="mark">◯</span>
+                        <span className="lbl">正しい</span>
+                      </button>
+                    </div>
 
-                      {needGuestName ? (
-                        <div className="overlayHint warn">先に ① の名前を決めてください</div>
-                      ) : (
-                        <div className="overlayHint">
-                          操作：スマホは画面をスワイプ／パソコンは ← → キー
+                    {quizResult ? (
+                      <div className={`gQuizResult${quizResult.correct ? " ok" : " ng"}`} role="status">
+                        <b>{quizResult.correct ? "正解！" : "不正解…"}</b>
+                        <span>
+                          {quizResult.delta >= 0 ? `+${quizResult.delta}` : quizResult.delta}点 ／ 倍率 ×
+                          {multiplierUi.toFixed(1)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="gQuizRule">
+                        正解 <b>+{Math.round(rules.quizCorrectBase * multiplierUi)}点</b>・倍率アップ
+                        不正解 <b>-{Math.abs(rules.quizWrongPenalty)}点</b>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ---------- スタート画面 ---------- */}
+              {phase === "idle" && (
+                <div className="gMenu">
+                  <div className="gMenuCard">
+                    <div className="gMenuTop">
+                      <div className="gBadge">🎀 ミニゲーム</div>
+                      <button
+                        type="button"
+                        className="gIconBtn"
+                        onClick={toggleMute}
+                        aria-label={mutedUi ? "サウンドをONにする" : "サウンドをOFFにする"}
+                      >
+                        <SoundIcon muted={mutedUi} />
+                      </button>
+                    </div>
+                    <h1 className="gTitle">{gameTitle}</h1>
+
+                    <ul className="gRules">
+                      <li>
+                        <span className="ico">↔</span>
+                        <span>
+                          <b>バーで打ち返す</b>
+                          <small>画面を左右にスライド</small>
+                        </span>
+                      </li>
+                      <li>
+                        <span className="ico is-q">?</span>
+                        <span>
+                          <b>「?」はクイズ</b>
+                          <small>正解で倍率アップ</small>
+                        </span>
+                      </li>
+                      <li>
+                        <span className="ico">⏱</span>
+                        <span>
+                          <b>{rules.timeSec}秒勝負</b>
+                          <small>落とすと終了</small>
+                        </span>
+                      </li>
+                    </ul>
+
+                    {/* 名前 */}
+                    <div className="gField">
+                      <div className="gFieldLabel">
+                        {isGuest ? "ニックネーム" : "プレイヤー"}
+                        <span>ランキングに表示されます</span>
+                      </div>
+
+                      {!isGuest ? (
+                        <div className="gNameRow">
+                          <div className="gNameValue">{displayNameRef.current}</div>
+                          <span className="gChip ok">ログイン中</span>
                         </div>
-                      )}
-                    </div>
-
-                    <div className="gStartRight">
-                      <GameRankingMini limit={8} difficulty="all" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {phase === "quiz_prompt" && activeQuiz && (
-              <div className="overlay">
-                <div className="overlayCard gQuizCard">
-                  <div className="overlayTitle">○×クイズ</div>
-                  <div className="overlayText quizQuestion">{quizText}</div>
-                  <div className="quizLegend">
-                    <span className="quizLegendX">✕ ちがう（左をタップ）</span>
-                    <span className="quizLegendO">◯ 正しい（右をタップ）</span>
-                  </div>
-                  <div className="gQuizRule">
-                    正解：<b>+{Math.round(rules.quizCorrectBase * multiplierUi)}点</b>・倍率アップ／
-                    不正解：<b>-{Math.abs(rules.quizWrongPenalty)}点</b>
-                  </div>
-                  <button type="button" className="gStartBtn" onClick={onQuizConfirm}>
-                    答える
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {isOver && (
-              <div className="overlay is-flow">
-                <div className="overlayCard gResultCard">
-                  <div className="gResultReason">
-                    {phase === "gameover" ? "ボールを落としました" : "時間切れ！"}
-                  </div>
-                  <div className="overlayTitle">{phase === "gameover" ? "GAME OVER" : "TIME UP"}</div>
-
-                  <div className="gResultScore">
-                    <div className="gResultScoreLabel">
-                      スコア（{difficulty.toUpperCase()}）
-                    </div>
-                    <div className="gResultScoreValue">{score.toLocaleString("ja-JP")}</div>
-                  </div>
-
-                  {couponUi.status === "issuing" && (
-                    <div className="gResultNote" role="status">
-                      <span className="btn-spinner" />
-                      クーポンを発行しています…
-                    </div>
-                  )}
-
-                  {couponUi.status === "already" && (
-                    <div className="gResultNote">
-                      この報酬は、この端末ですでに受け取り済みです。
-                      <button type="button" className="gLinkBtn" onClick={() => nav("/game/coupons")}>
-                        獲得クーポンを見る
-                      </button>
-                    </div>
-                  )}
-
-                  {couponUi.status === "error" && (
-                    <div className="gResultNote ng" role="alert">
-                      クーポンを発行できませんでした。お手数ですが、この画面のままお店のスタッフにお知らせください。
-                    </div>
-                  )}
-
-                  {couponUi.status === "issued" ? (
-                    <div className="gGotWrap">
-                      <div className="gGotTitle">🎉 クーポン獲得！</div>
-                      {couponUi.coupon.coupon_title?.trim() ? (
-                        <div className="gGotName">{couponUi.coupon.coupon_title.trim()}</div>
-                      ) : null}
-                      {couponUi.coupon.display_mode === "code" && couponUi.coupon.coupon_code ? (
-                        <div className="gGotCode">
-                          <div className="gGotCodeLabel">割引クーポンコード</div>
-                          <div className="gGotCodeValue">{couponUi.coupon.coupon_code}</div>
+                      ) : !guestEditing ? (
+                        <div className="gNameRow">
+                          <div className="gNameValue">{savedGuest || guestName || "ゲスト"}</div>
                           <button
                             type="button"
-                            className="gSmallBtn"
-                            onClick={() => void copyGotCode(couponUi.coupon.coupon_code ?? "")}
+                            className="gGhostBtn"
+                            onClick={() => {
+                              setGuestEditing(true);
+                              setGuestMsg(null);
+                            }}
                           >
-                            {codeCopied ? "コピーしました ✓" : "コードをコピー"}
+                            変更
                           </button>
-                          <div className="gGotCodeHint">お会計のクーポン欄に入力すると割引が受けられます</div>
                         </div>
                       ) : (
-                        <div className="gGotCodeHint">獲得クーポン一覧からQRコードを表示できます</div>
+                        <div className="gNameEdit">
+                          <input
+                            className="gInput"
+                            value={guestName}
+                            onChange={(e) => {
+                              setGuestName(e.target.value);
+                              setGuestMsg(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !guestBusy) void confirmGuestName();
+                            }}
+                            placeholder="1〜12文字"
+                            maxLength={24}
+                            aria-label="ニックネーム"
+                          />
+                          <button
+                            type="button"
+                            className="gPrimaryBtn"
+                            disabled={guestBusy}
+                            onClick={() => void confirmGuestName()}
+                          >
+                            {guestBusy ? <span className="btn-spinner" /> : "決定"}
+                          </button>
+                          {savedGuest ? (
+                            <button
+                              type="button"
+                              className="gGhostBtn"
+                              onClick={() => {
+                                setGuestName(savedGuest);
+                                setGuestEditing(false);
+                                setGuestMsg(null);
+                              }}
+                            >
+                              戻す
+                            </button>
+                          ) : null}
+                        </div>
                       )}
-                      <button type="button" className="gStartBtn" onClick={() => nav("/game/coupons")}>
-                        獲得クーポン一覧を見る
-                      </button>
-                    </div>
-                  ) : null}
 
-                  {/* ✅ 次の報酬まであと何点か */}
-                  {couponUi.status !== "issuing" && nextReward ? (
-                    <div className="gNextReward">
-                      次の報酬まで あと <b>{(Number(nextReward.score_threshold) - score).toLocaleString("ja-JP")}点</b>
-                      <div className="gNextRewardName">
-                        {nextReward.score_threshold}点で「{nextReward.coupon_title || "報酬"}」
+                      {guestMsg ? (
+                        <div
+                          className={`gNameMsg${guestMsg.startsWith("OK") ? " ok" : " ng"}`}
+                          role={guestMsg.startsWith("OK") ? "status" : "alert"}
+                        >
+                          {guestMsg}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* 難易度 */}
+                    <div className="gField">
+                      <div className="gFieldLabel">難易度</div>
+                      <div className="gSeg" role="radiogroup" aria-label="難易度">
+                        {(["easy", "normal", "hard"] as Difficulty[]).map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            role="radio"
+                            aria-checked={difficulty === d}
+                            className={`gSegBtn diff-${d}${difficulty === d ? " on" : ""}`}
+                            onClick={() => setDifficulty(d)}
+                          >
+                            <b>{DIFF_LABEL_JA[d]}</b>
+                            <small>{d.toUpperCase()}</small>
+                          </button>
+                        ))}
                       </div>
+                      <div className="gDiffDesc">{DIFF_DESC[difficulty]}</div>
                     </div>
-                  ) : null}
 
-                  {!lockEndButtons && (
-                    <div className="gResultBtns">
-                      <button type="button" className="gStartBtn" onClick={() => void startGameFlow()}>
-                        もう一度あそぶ
-                      </button>
-                      <button type="button" className="gSmallBtn wide" onClick={() => resetGame(false)}>
-                        最初の画面へ（難易度を変える）
-                      </button>
-                    </div>
-                  )}
+                    <button
+                      type="button"
+                      className="gStartBtn"
+                      onClick={() => void startGameFlow()}
+                      disabled={needGuestName || guestBusy}
+                    >
+                      <span className="play">▶</span> スタート
+                    </button>
+                    {needGuestName ? <div className="gHint warn">先にニックネームを決めてください</div> : null}
+                  </div>
+
+                  <div className="gMenuSide">
+                    <GameRankingMini limit={3} difficulty="all" />
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
 
-          {/* 下セクション */}
+              {/* ---------- 結果画面 ---------- */}
+              {isOver && (
+                <div className="gMenu is-result">
+                  <div className="gMenuCard gResult">
+                    <div className="gResultReason">{phase === "gameover" ? "ボールを落としました" : "時間切れ！"}</div>
+                    <div className="gResultTitle">{phase === "gameover" ? "GAME OVER" : "TIME UP"}</div>
+
+                    <div className="gResultScore">
+                      <small>
+                        スコア（{DIFF_LABEL_JA[difficulty]}）
+                      </small>
+                      <b>{score.toLocaleString("ja-JP")}</b>
+                    </div>
+
+                    {couponUi.status === "issuing" && (
+                      <div className="gNote" role="status">
+                        <span className="btn-spinner" />
+                        クーポンを発行しています…
+                      </div>
+                    )}
+
+                    {couponUi.status === "already" && (
+                      <div className="gNote">
+                        この報酬は、この端末ですでに受け取り済みです。
+                        <button type="button" className="gLinkBtn" onClick={() => nav("/game/coupons")}>
+                          獲得クーポンを見る
+                        </button>
+                      </div>
+                    )}
+
+                    {couponUi.status === "error" && (
+                      <div className="gNote ng" role="alert">
+                        クーポンを発行できませんでした。お手数ですが、この画面のままお店のスタッフにお知らせください。
+                      </div>
+                    )}
+
+                    {couponUi.status === "issued" ? (
+                      <div className="gGot">
+                        <div className="gGotTitle">🎉 クーポン獲得！</div>
+                        {couponUi.coupon.coupon_title?.trim() ? (
+                          <div className="gGotName">{couponUi.coupon.coupon_title.trim()}</div>
+                        ) : null}
+                        {couponUi.coupon.display_mode === "code" && couponUi.coupon.coupon_code ? (
+                          <div className="gGotCode">
+                            <small>割引クーポンコード</small>
+                            <b>{couponUi.coupon.coupon_code}</b>
+                            <button
+                              type="button"
+                              className="gGhostBtn"
+                              onClick={() => void copyGotCode(couponUi.coupon.coupon_code ?? "")}
+                            >
+                              {codeCopied ? "コピーしました ✓" : "コードをコピー"}
+                            </button>
+                            <small>お会計のクーポン欄に入力すると割引が受けられます</small>
+                          </div>
+                        ) : (
+                          <div className="gGotHint">獲得クーポン一覧からQRコードを表示できます</div>
+                        )}
+                        <button type="button" className="gStartBtn" onClick={() => nav("/game/coupons")}>
+                          獲得クーポン一覧を見る
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {couponUi.status !== "issuing" && nextReward ? (
+                      <div className="gNext">
+                        <div className="gNextHead">
+                          次の報酬まで あと{" "}
+                          <b>{(Number(nextReward.score_threshold) - score).toLocaleString("ja-JP")}点</b>
+                        </div>
+                        <div className="gNextBar">
+                          <i
+                            style={{
+                              width: `${clamp((score / Math.max(1, Number(nextReward.score_threshold))) * 100, 2, 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <div className="gNextName">
+                          {Number(nextReward.score_threshold).toLocaleString("ja-JP")}点で「
+                          {nextReward.coupon_title || "報酬"}」
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {!lockEndButtons && (
+                      <div className="gResultBtns">
+                        <button type="button" className="gStartBtn" onClick={() => void startGameFlow()}>
+                          <span className="play">↻</span> もう一度あそぶ
+                        </button>
+                        <button type="button" className="gGhostBtn wide" onClick={() => resetGame(false)}>
+                          難易度を変える
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* ---------- 下セクション ---------- */}
           <div className="gBelow">
             <div className="gSectionCard">
               <div className="gSectionHead">
                 <div className="gSectionTitle">スコア達成で報酬ゲット</div>
-                <div className="gSectionSub">
-                  {difficulty.toUpperCase()}（{DIFF_LABEL_JA[difficulty]}）でもらえる報酬・報酬ごとに1端末1回
-                </div>
+                <div className="gSectionSub">{DIFF_LABEL_JA[difficulty]}でもらえる報酬・報酬ごとに1端末1回</div>
               </div>
 
               {rewardLoading ? (
@@ -2316,25 +2286,21 @@ export default function Game() {
                 <ul className="gRewardList">
                   {visibleRewards.map((r) => (
                     <li key={r.id}>
-                      <button
-                        type="button"
-                        className="gRewardItemBtn"
-                        onClick={() => nav(`/game/reward/${r.id}`)}
-                      >
+                      <button type="button" className="gRewardItemBtn" onClick={() => nav(`/game/reward/${r.id}`)}>
                         <span className="gRewardPts">
-                          <b>{Number(r.score_threshold).toLocaleString("ja-JP")}</b>点〜
+                          <b>{Number(r.score_threshold).toLocaleString("ja-JP")}</b>点
                         </span>
                         <span className="gRewardBody">
                           <span className="gRewardTitle">{r.coupon_title || "（タイトル未設定）"}</span>
                           <span className="gRewardMeta">
                             <span className="gRewardDiff">{rewardDiffLabel(r.difficulty)}</span>
-                            {rewardSoonIds.has(r.id) ? (
-                              <span className="gRewardDiff gRewardOut">開始前</span>
-                            ) : null}
+                            {rewardSoonIds.has(r.id) ? <span className="gRewardDiff gRewardOut">開始前</span> : null}
                             {r.store_name ? <span className="gRewardStore">{r.store_name}</span> : null}
                           </span>
                         </span>
-                        <span className="gRewardArrow" aria-hidden="true">›</span>
+                        <span className="gRewardArrow" aria-hidden="true">
+                          ›
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -2353,14 +2319,14 @@ export default function Game() {
                   <div className="n">1</div>
                   <div className="t">
                     <b>バーを動かす</b>
-                    スマホは画面を左右にスワイプ、パソコンは ← → キー。ボールを下に落とすと終了です。
+                    スマホは画面のどこでも指を左右にスライド（指でバーが隠れません）。パソコンはマウスか ← → キー。ボールを下に落とすと終了です。
                   </div>
                 </div>
                 <div className="step">
                   <div className="n">2</div>
                   <div className="t">
                     <b>的（がん細胞）に当てる</b>
-                    当てるたびに得点。白い輪つきのオレンジの的（NORMAL・HARD）は2回当てると壊れます。全部壊すとボーナス！
+                    当てるたびに得点。点線の輪がついたオレンジの的（ふつう・むずかしい）は2回当てると壊れます。全部壊すとボーナス！バーの端で打つほど斜めに飛びます。
                   </div>
                 </div>
                 <div className="step">
@@ -2374,7 +2340,7 @@ export default function Game() {
                   <div className="n">4</div>
                   <div className="t">
                     <b>「?」の的は○×クイズ</b>
-                    画面の左（✕ ちがう）か右（◯ 正しい）をタップして回答。正解すると倍率が上がり、その後の得点が増えます。
+                    「✕ ちがう」か「◯ 正しい」のボタンを押して回答（パソコンは ← → キーでもOK）。正解すると倍率が上がり、その後の得点が増えます。
                   </div>
                 </div>
                 <div className="step">

@@ -1,1455 +1,853 @@
-/* src/pages/game/Game.css */
-
-/* =========================
-   Game.css (NAGAZON Pay style / refined)
-   ✅ 上下のカード幅ライン統一
-   ✅ スマホ最適化：min-width:0 / wrap / overflow safety
-   ✅ overlayCard の 100vw 依存をやめる（これがはみ出し原因）
-   ✅ 説明画像枠：どの幅でも絶対はみ出さない auto grid
-   ✅ canvas高さはJS制御
-========================= */
-
-:root{
-  --g-bg:#0b0f19;
-  --g-card2: rgba(15,18,30,0.92);
-
-  --g-shadow: 0 18px 60px rgba(0,0,0,0.38);
-  --g-shadow2: 0 12px 32px rgba(0,0,0,0.30);
-
-  --g-radius2: 20px;
-
-  /* ✅ “安全余白” + iPhone safe-area 対応 */
-  --g-safe-x-base: clamp(10px, 2.6vw, 18px);
-  --g-safe-x: calc(var(--g-safe-x-base) + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
-}
+/* src/pages/game/Game.css
+   ゲーム画面（2026-12 デザイン刷新）
+   - 深いネイビー × ピンク（ピンクリボン）を基調にしたダーク UI
+   - 盤面の上に HUD を1行で。盤面の中にスタート／結果／クイズのカード
+   - スマホで「盤面＋HUD」が1画面に収まるように（高さは JS で計算）
+*/
 
 .gamePage{
+  --g-bg: #0b0c1a;
+  --g-surface: rgba(255,255,255,0.055);
+  --g-surface-2: rgba(255,255,255,0.09);
+  --g-line: rgba(255,255,255,0.10);
+  --g-line-2: rgba(255,255,255,0.18);
+  --g-text: #f4f5ff;
+  --g-sub: rgba(232,234,255,0.66);
+  --g-pink: #ff5c8a;
+  --g-pink-2: #ff8fb1;
+  --g-gold: #ffb547;
+  --g-green: #46e0a0;
+  --g-blue: #4d9fff;
+  --g-red: #ff4d6d;
+  --g-radius: 22px;
+  --g-radius-sm: 14px;
+  --g-pad-x: max(12px, env(safe-area-inset-left, 0px));
+
   min-height: 100svh;
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 100%;
-  overflow-x: clip; /* 横のはみ出しだけ止める（縦スクロールは親に任せる＝スクロール可） */
-}
-.gamePage, .gamePage *{ box-sizing: border-box; }
-
-
-/* =========================
-   Layout
-========================= */
-
-.gameMain{
-  flex: 1;
-  display: block;
-  padding: 14px 0 18px;
-}
-
-.gameWrap{
-  width: min(980px, 100%);
-  margin: 0 auto;
-  padding-inline: var(--g-safe-x); /* ← base じゃなく safe-x にする */
-  max-width: 100%;
-  min-width: 0;
-}
-
-/* =========================
-   Canvas shell
-========================= */
-
-.canvasShell{
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-
-  border-radius: var(--g-radius2);
-  overflow: hidden;
-
+  overflow-x: clip;
+  color: var(--g-text);
   background:
-    radial-gradient(1200px 600px at 40% 0%,
-      rgba(255,255,255,0.07),
-      rgba(255,255,255,0.00) 60%),
-    radial-gradient(900px 500px at 90% 40%,
-      rgba(90,120,255,0.10),
-      rgba(0,0,0,0.00) 65%),
+    radial-gradient(900px 520px at 50% -120px, rgba(255,92,138,0.20), transparent 70%),
+    radial-gradient(700px 500px at 100% 40%, rgba(120,90,255,0.12), transparent 70%),
     var(--g-bg);
-
-  border: 1px solid rgba(255,255,255,0.08);
-  box-shadow: var(--g-shadow);
-}
-
-.gameCanvas{
-  display:block;
-  width:100%;
-  max-width:100%;
-  height:auto; /* JS制御 */
-  touch-action:none;
-  user-select:none;
-  -webkit-user-select:none;
-}
-
-/* =========================
-   HUD
-========================= */
-
-.hudBar{
-  position:absolute;
-  top:12px;
-  left:12px;
-  right:12px;
-
-  display:flex;
-  gap:10px;
-  justify-content:space-between;
-  align-items:center;
-  flex-wrap:wrap;
-
-  padding:10px 12px;
-  border-radius:16px;
-
-  background: rgba(255,255,255,0.09);
-  border: 1px solid rgba(255,255,255,0.14);
-  backdrop-filter: blur(14px);
-
-  z-index:3;
-  color:#fff;
-  font-weight:900;
-  letter-spacing:0.02em;
-
-  min-width: 0;
-}
-.hudItem{
-  opacity:.95;
-  white-space:nowrap;
-  min-width: 0;
-}
-
-/* =========================
-   Overlay
-   ✅ overlayCard は 100vw を使わない（はみ出し防止）
-========================= */
-
-.overlay{
-  position:absolute;
-  inset:0;
-  display:grid;
-  place-items:center;
-
-  padding:14px;
-  background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.5), rgba(255,255,255,0.85));
-  overflow:hidden;
-  touch-action: pan-y;
-  z-index:5;
-
-  min-width: 0;
-}
-
-.overlayCard{
-  /* ✅ overlay の padding 内で完結させる（100%基準） */
-  width: min(760px, 100%);
-  max-width: 100%;
-  min-width: 0;
-
-  /* ✅ svh基準だと canvas より高くなり、カード上下が切れていた（100%＝overlay内に収める） */
-  max-height: min(100%, 640px);
-  overflow:auto;
-  -webkit-overflow-scrolling: touch;
-
-  border-radius: 20px;
-  border: 1px solid rgba(255,255,255,0.16);
-  background:
-    radial-gradient(800px 400px at 30% 0%, rgba(255,255,255,0.07), rgba(0,0,0,0) 65%),
-    rgba(12,16,28,0.94);
-
-  color:#fff;
-  padding:16px;
-  box-shadow: 0 22px 70px rgba(0,0,0,0.55);
-}
-
-.overlayTitle{
-  font-weight:950;
-  font-size:22px;
-  margin-bottom:10px;
-  text-align:center;
-}
-
-.overlayText{
-  font-weight:800;
-  font-size:15px;
-  line-height:1.6;
-  opacity:.96;
-  margin-bottom:12px;
-  word-break: break-word;
-}
-.overlayText.center{ text-align:center; }
-
-.overlayText.quizQuestion{
-  font-size: clamp(16px, 2.2vw, 22px);
-  line-height: 1.75;
-  letter-spacing: .02em;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(255,255,255,0.07);
-  border: 1px solid rgba(255,255,255,0.12);
-}
-
-.overlayRow{
-  display:flex;
-  gap:10px;
-  justify-content:center;
-  align-items:center;
-  flex-wrap:wrap;
-  margin-bottom:12px;
-  min-width: 0;
-}
-
-.overlayHint{
-  margin-top:10px;
-  font-size:12px;
-  opacity:.75;
-  text-align:center;
-}
-
-/* Buttons */
-.overlayPrimary{
-  width:100%;
-  padding:12px 14px;
-  border-radius:14px;
-  border: 1px solid rgba(255,255,255,0.18);
-  background: rgba(255,255,255,0.10);
-  color:#fff;
-  font-weight:950;
-  cursor:pointer;
-  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
-}
-.overlayPrimary:hover{
-  background: rgba(255,255,255,0.14);
-  border-color: rgba(255,255,255,0.26);
-  transform: translateY(-1px);
-}
-.overlayPrimary:active{ transform: translateY(0); }
-.overlayPrimary.ghost{ background: rgba(255,255,255,0.06); }
-
-.diffBtn{
-  padding:10px 14px;
-  border-radius:999px;
-  border:1px solid rgba(255,255,255,0.14);
-  background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.92);
-  font-weight:950;
-  cursor:pointer;
-  min-width:92px;
-  max-width:44vw;
-  text-align:center;
-  white-space:nowrap;
-}
-.diffBtn.on{
-  border-color: rgba(255,255,255,0.28);
-  background: rgba(255,255,255,0.14);
-}
-
-/* Start overlay layout */
-.gStartGrid{
-  display:grid;
-  grid-template-columns: 1fr 330px;
-  gap:14px;
-  align-items:stretch;
-  min-width: 0;
-}
-.gStartLeft, .gStartRight{ min-width:0; }
-@media (max-width: 860px){
-  .gStartGrid{ grid-template-columns: 1fr; }
-}
-
-/* =========================
-   Below sections
-========================= */
-
-.gBelow{
-  width:100%;
-  margin:16px auto 64px;
-  display:grid;
-  gap:14px;
-  min-width: 0;
-}
-
-.gSectionCard{
-  border-radius: var(--g-radius2);
-  padding:18px 16px;
-  background:
-    radial-gradient(900px 400px at 30% 0%, rgba(255,255,255,0.06), rgba(0,0,0,0) 65%),
-    var(--g-card2);
-  border:1px solid rgba(255,255,255,0.08);
-  box-shadow: var(--g-shadow);
-  color:#fff;
-
-  /* ✅ はみ出し事故を止める */
-  overflow: hidden;
-  min-width: 0;
-}
-
-.gSectionHead{
-  display:flex;
-  align-items:baseline;
-  justify-content:space-between;
-  gap:10px;
-  padding-bottom:10px;
-  border-bottom:1px solid rgba(255,255,255,0.08);
-  margin-bottom:12px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.gSectionTitle{
-  font-size:18px;
-  font-weight:950;
-  letter-spacing:.02em;
-  min-width: 0;
-}
-
-.gSectionSub{
-  font-size:12px;
-  opacity:.74;
-  white-space: normal;
-  line-height:1.4;
-  text-align:right;
-  max-width:100%;
-  word-break: break-word;
-  min-width: 0;
-}
-
-.gSectionInfo{
-  opacity:.82;
-  font-size:13px;
-  font-weight:800;
-}
-.gSectionErr{
-  color:#ff7b7b;
-  font-weight:900;
-  font-size:13px;
-}
-.gSectionNote{
-  margin-top:10px;
-  font-size:12px;
-  opacity:.70;
-  word-break: break-word;
-}
-
-/* Rewards */
-.gRewardList{
-  margin:0;
-  padding-left:18px;
-  display:grid;
-  gap:10px;
-  min-width: 0;
-}
-.gRewardList li{ line-height:1.55; }
-.gRewardList .badge{
-  display:inline-block;
-  margin-right:8px;
-  padding:3px 10px;
-  border-radius:999px;
-  font-size:11px;
-  font-weight:950;
-  background: rgba(255,255,255,0.12);
-  border:1px solid rgba(255,255,255,0.10);
-}
-.gRewardDesc{
-  margin-top:4px;
-  font-size:12px;
-  opacity:.72;
-  word-break: break-word;
-}
-
-/* Howto */
-.gHowto{
-  display:grid;
-  gap:10px;
-  min-width: 0;
-}
-.gHowto .step{
-  display:grid;
-  grid-template-columns: 34px 1fr;
-  gap:12px;
-  align-items:center;
-  padding:12px 14px;
-  border-radius:18px;
-  background: rgba(255,255,255,0.06);
-  border:1px solid rgba(255,255,255,0.09);
-  min-width: 0;
-}
-.gHowto .n{
-  width:34px;
-  height:34px;
-  border-radius:12px;
-  display:grid;
-  place-items:center;
-  font-weight:950;
-  background: rgba(167,199,255,0.20);
-  border:1px solid rgba(255,255,255,0.10);
-}
-.gHowto .t{
-  font-size:13px;
-  font-weight:850;
-  opacity:.92;
-  min-width:0;
-  word-break: break-word;
-}
-
-/* Rank top50 */
-.gRank50Wrap{
-  width:100%;
-  overflow:auto;
-  border-radius:18px;
-  border:1px solid rgba(255,255,255,0.08);
-  background: rgba(255,255,255,0.02);
-  min-width: 0;
-}
-.gRank50Table{
-  width:100%;
-  border-collapse:collapse;
-  min-width:560px; /* 横スクロール前提 */
-}
-.gRank50Table th, .gRank50Table td{
-  padding:11px 12px;
-  border-bottom:1px solid rgba(255,255,255,0.06);
-  font-size:13px;
-}
-.gRank50Table th{
-  text-align:left;
-  opacity:.75;
-  font-weight:950;
-  white-space:nowrap;
-}
-.gRank50Table tbody tr:hover td{ background: rgba(255,255,255,0.04); }
-.gRank50Table td.num{ width:60px; font-weight:950; color: rgba(255,255,255,0.75); }
-.gRank50Table td.score{ text-align:right; font-weight:950; letter-spacing:.02em; }
-.gRank50Table td.diff{ width:90px; opacity:.88; font-weight:900; }
-
-/* =========================
-   Mobile tuning
-========================= */
-
-@media (max-width: 520px){
-  .gameMain{ padding:10px 0 16px; }
-
-  .hudBar{
-    top:10px; left:10px; right:10px;
-    padding:9px 10px;
-    gap:8px;
-    border-radius:14px;
-  }
-  .hudItem{ font-size:12px; }
-
-  .overlay{ padding:10px; }
-  .overlayCard{ padding:14px; border-radius:18px; }
-  .overlayTitle{ font-size:20px; }
-
-  .diffBtn{ min-width:86px; padding:10px 12px; max-width:46vw; }
-
-  .gSectionCard{ padding:16px 14px; border-radius:18px; }
-  .gSectionHead{ align-items:flex-start; }
-  .gSectionSub{ text-align:left; }
-}
-
-button:focus-visible{
-  outline:2px solid rgba(255,255,255,0.55);
-  outline-offset:2px;
-}
-
-/* =========================
-   ✅ Start overlay ranking card（枠が消えたのを復活）
-   GameRankingMini の見た目をカード化
-========================= */
-
-.gRankCard{
-  border-radius: 18px;
-  border: 1px solid rgba(255,255,255,0.12);
-  background:
-    radial-gradient(700px 340px at 35% 0%,
-      rgba(255,255,255,0.06),
-      rgba(0,0,0,0) 65%),
-    rgba(10, 13, 22, 0.55);
-  box-shadow: var(--g-shadow2);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.gRankHead{
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  padding: 12px 12px 10px;
-  border-bottom: 1px solid rgba(255,255,255,0.10);
-  min-width: 0;
-}
-
-.gRankTitle{
-  font-weight: 950;
-  font-size: 14px;
-  color: rgba(255,255,255,0.92);
-  letter-spacing: .02em;
-  min-width: 0;
-}
-
-.gRankSub{
-  font-weight: 900;
-  font-size: 12px;
-  color: rgba(255,255,255,0.55);
-  min-width: 0;
-  word-break: break-word;
-  text-align: right;
-}
-
-.gRankInfo,
-.gRankEmpty,
-.gRankErr{
-  padding: 12px;
-  font-weight: 850;
-  font-size: 12px;
-  color: rgba(255,255,255,0.72);
-}
-.gRankErr{ color: rgba(255, 130, 130, 0.95); }
-
-.gRankTableWrap{
-  padding: 10px 12px 12px;
-  overflow: hidden;
-  min-width: 0;
-}
-
-.gRankTable{
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 0;
-}
-
-.gRankTable thead th{
-  text-align: left;
-  font-size: 12px;
-  font-weight: 950;
-  color: rgba(255,255,255,0.60);
-  padding: 8px 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.10);
-  white-space: nowrap;
-}
-
-.gRankTable tbody td{
-  padding: 10px 6px;
-  font-size: 13px;
-  color: rgba(255,255,255,0.88);
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  white-space: nowrap;
-}
-
-.gRankTable tbody tr:hover td{
-  background: rgba(255,255,255,0.04);
-}
-
-.gRankNum{
-  width: 28px;
-  color: rgba(255,255,255,0.60);
-  font-weight: 950;
-}
-
-.gRankName{
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gRankScore{
-  text-align: right;
-  font-weight: 980;
-  letter-spacing: .02em;
-}
-
-/* ✅ スマホはランキング見出しが折り返しても崩れない */
-@media (max-width: 520px){
-  .gRankHead{
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .gRankSub{
-    text-align: left;
-  }
-}
-
-/* ===== Ranking mini card (Start overlay) ===== */
-.gRankCard{
-  border-radius: 16px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03));
-  box-shadow: var(--g-shadow2);
-  overflow: hidden;
-  min-height: 220px;
-}
-.gRankHead{
-  display:flex;
-  justify-content:space-between;
-  align-items:baseline;
-  gap:10px;
-  padding:12px 12px 10px;
-  border-bottom:1px solid rgba(255,255,255,0.08);
-}
-.gRankTitle{
-  font-weight: 950;
-  letter-spacing: .02em;
-  color: rgba(255,255,255,0.92);
-  font-size: 13px;
-}
-.gRankSub{
-  font-weight: 950;
-  font-size: 12px;
-  color: rgba(255,255,255,0.55);
-}
-.gRankTableWrap{ padding: 8px 10px 12px; overflow:hidden; }
-.gRankTable{ width:100%; border-collapse:collapse; }
-.gRankTable thead th{
-  text-align:left;
-  font-size:11px;
-  font-weight:950;
-  color: rgba(255,255,255,0.60);
-  padding: 8px 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-  white-space:nowrap;
-}
-.gRankTable tbody td{
-  padding: 9px 6px;
-  font-size: 12px;
-  color: rgba(255,255,255,0.88);
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  white-space:nowrap;
-}
-.gRankNum{ color: rgba(255,255,255,0.55); font-weight:950; width:26px; }
-.gRankScore{ text-align:right; font-weight:980; letter-spacing:.02em; }
-
-/* =========================
-   Ranking mini card (start overlay)
-========================= */
-
-.gRankCard{
-  border-radius: 16px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: linear-gradient(
-    180deg,
-    rgba(255,255,255,0.07),
-    rgba(255,255,255,0.03)
-  );
-  box-shadow: var(--g-shadow2);
-  overflow: hidden;
-  min-height: 220px;
-  min-width: 0; /* ✅ はみ出し防止 */
-}
-
-.gRankHead{
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  padding: 12px 12px 10px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-}
-
-.gRankTitle{
-  font-weight: 950;
-  letter-spacing: 0.02em;
-  color: rgba(255,255,255,0.92);
-  font-size: 13px;
-}
-
-.gRankSub{
-  font-weight: 950;
-  font-size: 12px;
-  color: rgba(255,255,255,0.55);
-  white-space: nowrap;
-}
-
-.gRankInfo,
-.gRankEmpty,
-.gRankErr{
-  padding: 12px;
-  font-weight: 850;
-  font-size: 12px;
-  color: rgba(255,255,255,0.70);
-}
-
-.gRankErr{ color: rgba(255, 130, 130, 0.95); }
-
-.gRankTableWrap{
-  padding: 8px 10px 12px;
-  overflow: hidden;
-}
-
-.gRankTable{
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.gRankTable thead th{
-  text-align: left;
-  font-size: 11px;
-  font-weight: 950;
-  color: rgba(255,255,255,0.60);
-  padding: 8px 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-  white-space: nowrap;
-}
-
-.gRankTable tbody td{
-  padding: 9px 6px;
-  font-size: 12px;
-  color: rgba(255,255,255,0.88);
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  white-space: nowrap;
-}
-
-.gRankTable tbody tr:hover td{
-  background: rgba(255,255,255,0.04);
-}
-
-.gRankNum{
-  color: rgba(255,255,255,0.55);
-  font-weight: 950;
-  width: 26px;
-}
-
-.gRankName{
-  max-width: 170px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gRankScore{
-  text-align: right;
-  font-weight: 980;
-  letter-spacing: 0.02em;
-}
-
-/* Mini ranking table frame (GameRankingMini内の表枠を復活) */
-.gRankTableWrap{
-  margin-top: 10px;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: rgba(255,255,255,0.03);
-  overflow: hidden;
-}
-.gRankTable{
-  width: 100%;
-  border-collapse: collapse;
-}
-.gRankTable thead th{
-  border-bottom: 1px solid rgba(255,255,255,0.10);
-}
-.gRankTable tbody td{
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-}
-
-/* HUDの各アイテムを“ピル”にして枠復活 */
-.hudItem{
-  opacity: .98;
-  white-space: nowrap;
-  min-width: 0;
-
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.14);
-}
-
-.gRewardItemBtn{
-  width: 100%;
-  text-align: left;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: rgba(255,255,255,0.04);
-  color: rgba(255,255,255,0.92);
-  padding: 10px 12px;
-  border-radius: 14px;
-  cursor: pointer;
-  font-weight: 900;
-}
-.gRewardItemBtn:hover{
-  background: rgba(255,255,255,0.06);
-  border-color: rgba(255,255,255,0.16);
-}
-
-/* =========================
-   ✅ iPhone/Safari: スクロールで横幅が揺れるのを防ぐ
-========================= */
-
-/* スクロールバー出現でガタつくブラウザ対策（対応してる所だけ効く） */
-html{
-  scrollbar-gutter: stable both-edges;
-}
-
-/* 画面の基準幅を固定（100vwは使わない） */
-.gamePage{
-  width: 100%;
-  max-width: 100%;
-}
-
-/* ✅ スマホ時は “必ず” 横幅100%固定にする */
-@media (max-width: 520px){
-  .gameWrap{
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;              /* 中央寄せの再計算を潰す */
-    padding-left: var(--g-safe-x) !important;
-    padding-right: var(--g-safe-x) !important;
-  }
-
-  /* canvasShell も100%固定 */
-  .canvasShell{
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  /* 下のカード群も100%固定 */
-  .gBelow{
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-}
-
-/* =========================
-   ✅ コンボ＆フィーバー / クイズ演出 / 報酬チップ
-========================= */
-.hudCombo {
-  background: rgba(255, 209, 102, 0.18);
-  border-color: rgba(255, 209, 102, 0.5);
-  color: #ffd166;
-}
-.hudCombo.is-fever {
-  background: linear-gradient(90deg, rgba(255, 80, 120, 0.4), rgba(255, 180, 0, 0.4));
-  border-color: rgba(255, 130, 90, 0.75);
-  color: #fff;
-  animation: feverPulse 0.7s ease-in-out infinite;
-}
-@keyframes feverPulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(255, 120, 80, 0); }
-  50% { transform: scale(1.06); box-shadow: 0 0 14px rgba(255, 120, 80, 0.6); }
-}
-
-.gRewardDiff {
-  display: inline-block;
-  margin: 0 8px 0 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 900;
-  background: rgba(99, 102, 241, 0.22);
-  color: #c7d2fe;
-  border: 1px solid rgba(129, 140, 248, 0.45);
-}
-
-.quizLegend {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin: 8px 0 4px;
-}
-.quizLegendO,
-.quizLegendX {
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-weight: 900;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.quizLegendO {
-  background: rgba(56, 176, 120, 0.22);
-  color: #b7f7d4;
-  border: 1px solid rgba(56, 176, 120, 0.5);
-}
-.quizLegendX {
-  background: rgba(255, 80, 120, 0.2);
-  color: #ffc2cf;
-  border: 1px solid rgba(255, 80, 120, 0.5);
-}
-
-/* ゲーム終了時：割引クーポンコード表示 */
-.gGotCode {
-  margin: 0 auto 12px;
-  max-width: 340px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-}
-.gGotCodeLabel {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.6);
-  text-transform: uppercase;
-}
-.gGotCodeValue {
-  margin: 4px 0 6px;
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  color: #ffffff;
-  word-break: break-all;
-}
-.gGotCodeHint { font-size: 11.5px; color: rgba(255,255,255,0.65); line-height: 1.6; }
-
-/* =========================
-   ✅ HUD：見やすさ・難易度・サウンド
-========================= */
-.hudItem{
-  font-size: 14px;
-  font-weight: 800;
-}
-.hudDiff{
-  background: #ffffff;
-  color: #111111;
-  border-color: #ffffff;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-}
-.hudMute{
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  padding: 6px 10px;
-}
-.hudMute:hover{ background: rgba(255,255,255,0.18); }
-
-.diffDesc{
-  margin: 8px 0 10px;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: rgba(255,255,255,0.72);
-  text-align: center;
-  line-height: 1.6;
 }
+.gamePage *, .gamePage *::before, .gamePage *::after{ box-sizing: border-box; }
 
-/* 報酬一覧：配布期間外チップ */
-.gRewardOut{
-  background: rgba(255,90,90,0.18);
-  color: #ffb4b4;
-  border-color: rgba(255,90,90,0.45);
+.gamePage button{ font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gamePage button:disabled{ cursor: default; }
+.gamePage button:focus-visible,
+.gamePage input:focus-visible{
+  outline: 3px solid rgba(255,143,177,0.9);
+  outline-offset: 2px;
 }
 
-/* ゲーム終了：クーポン獲得エリア */
-.gGotWrap {
-  text-align: center;
-  margin-top: 14px;
-  display: grid;
-  gap: 8px;
-  justify-items: center;
+.gameMain{ flex: 1; padding: 12px 0 28px; }
+.gameWrap{
+  width: min(900px, 100%);
+  margin: 0 auto;
+  padding-inline: var(--g-pad-x);
 }
-.gGotTitle { font-weight: 900; }
-.gGotName { font-size: 13px; color: rgba(255,255,255,0.8); }
 
 /* =========================================================
-   ✅ スマホ：HUD をプレイフィールドに「重ねない」
-   これまでは .hudBar が canvas 上に absolute で乗っていて、
-   狭い画面では TIME / SCORE / x倍率 / COMBO が折り返して
-   2〜3行に増え、その分だけ盤面の上部（ターゲット出現位置）を
-   覆ってしまい、タップも奪われてプレイしづらかった。
-   → 700px以下では HUD を canvas の“上に並べる”通常フローに変更。
-      さらに 2段グリッドにして、COMBO が出ても行が増えない
-      （＝プレイ中に盤面がガタつかない）ようにする。
+   ステージ（HUD + 盤面）
 ========================================================= */
-@media (max-width: 700px){
-  .hudBar{
-    position: static;
-    top: auto;
-    left: auto;
-    right: auto;
-
-    margin: 8px 8px 0;
-    padding: 8px 10px;
-
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "diff  time  combo mute"
-      "score score score mult";
-    align-items: center;
-    gap: 6px 8px;
-
-    border-radius: 14px;
-    background: rgba(255,255,255,0.07);
-    border: 1px solid rgba(255,255,255,0.12);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    z-index: auto;
-  }
-
-  /* 1段目：難易度 / 残り時間 / COMBO / サウンド */
-  .hudBar .hudDiff{
-    grid-area: diff;
-    font-size: 10.5px;
-    font-weight: 900;
-    letter-spacing: .05em;
-    padding: 4px 8px;
-    align-self: center;
-  }
-  .hudBar .hudTime{
-    grid-area: time;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-  }
-  .hudBar .hudCombo{
-    grid-area: combo;
-    justify-self: center;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 11.5px;
-    padding: 4px 9px;
-  }
-
-  /* 2段目：スコア（主役） / 倍率 */
-  .hudBar .hudScore{
-    grid-area: score;
-    justify-self: start;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    font-size: 18px;
-    font-weight: 950;
-    letter-spacing: .01em;
-    font-variant-numeric: tabular-nums;
-    padding: 5px 11px;
-    background: rgba(255,255,255,0.11);
-    border-color: rgba(255,255,255,0.18);
-  }
-  .hudBar .hudMult{
-    grid-area: mult;
-    justify-self: end;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* サウンド：押しやすい大きさにする */
-  .hudBar .hudMute{
-    grid-area: mute;
-    justify-self: end;
-    min-width: 40px;
-    min-height: 32px;
-    display: grid;
-    place-items: center;
-    padding: 4px 8px;
-  }
+.gStage{
+  position: relative;
+  border-radius: var(--g-radius);
+  background: #0f1022;
+  border: 1px solid var(--g-line);
+  box-shadow: 0 30px 80px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,92,138,0.06) inset;
+  overflow: hidden;
+  scroll-margin-top: calc(var(--site-header-h, 60px) + 8px);
+  transition: box-shadow .3s ease;
+}
+.gStage.is-fever{
+  box-shadow: 0 30px 80px rgba(0,0,0,0.45), 0 0 0 2px rgba(255,181,71,0.75), 0 0 40px rgba(255,140,60,0.35);
 }
 
-/* 名前入力欄（以前は管理画面のCSSの .input を借りていたので、同じ見た目をここに持つ） */
-.gameNameInput {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 14px;
-  background: #fff;
-  color: #111827;
-  outline: none;
-}
-.gameNameInput:focus { border-color: rgba(79, 110, 233, 0.45); box-shadow: 0 0 0 4px rgba(79, 110, 233, 0.1); }
-
-/* =========================================================
-   ✅ 見やすさ・操作しやすさの改善（2026-12）
-   - スタート画面：①名前 ②難易度 ③START の順番が分かる
-   - ボタンは高さ44px以上（タップしやすく）
-   - 結果画面：スコア・報酬・次の目標がひと目で分かる
-========================================================= */
-
-/* オーバーレイ背景：暗い盤面の上に白っぽい膜だと文字がぼやけるので暗めに */
-.overlay{
-  background: rgba(6, 9, 18, 0.72);
-}
-
-/* --- スタート画面 --- */
-.gQuickRules{
-  list-style: none;
-  margin: 0 0 14px;
-  padding: 10px 12px;
+/* ---------- HUD ---------- */
+.gHud{
+  position: relative;
   display: grid;
-  gap: 6px;
-  border-radius: 14px;
-  background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.10);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.5;
-  color: rgba(255,255,255,0.92);
-}
-.gQuickRules li{ display: flex; gap: 8px; align-items: baseline; }
-.gQuickRules .ico{
-  flex: 0 0 20px;
-  text-align: center;
-  color: #ffd166;
-  font-weight: 900;
-}
-
-.gStep{
-  margin-bottom: 12px;
-  padding: 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(255,255,255,0.10);
-  background: rgba(255,255,255,0.04);
-}
-.gStep.is-current{
-  border-color: rgba(255, 209, 102, 0.65);
-  box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.14);
-}
-.gStepHead{
-  display: flex;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
+  gap: 10px;
+  padding: 10px 12px 14px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+  border-bottom: 1px solid var(--g-line);
 }
-.gStepNum{
-  width: 26px;
-  height: 26px;
+.gStage.is-menu .gHud{ display: none; }
+
+.gHudLabel{
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  color: var(--g-sub);
+  line-height: 1;
+  margin-bottom: 3px;
+}
+
+.gHudTime{
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 64px;
+  padding: 6px 12px;
   border-radius: 999px;
+  background: var(--g-surface-2);
+  border: 1px solid var(--g-line);
+  font-variant-numeric: tabular-nums;
+}
+.gHudTimeNum{ font-size: 22px; font-weight: 900; line-height: 1; }
+.gHudTimeUnit{ font-size: 11px; font-weight: 800; color: var(--g-sub); }
+.gHudTime.is-low{
+  background: rgba(255,77,109,0.18);
+  border-color: rgba(255,77,109,0.55);
+  color: #ffd0d8;
+  animation: gPulse 1s ease-in-out infinite;
+}
+
+.gHudScore{ text-align: center; min-width: 0; }
+.gHudScoreNum{
+  display: inline-block;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+  animation: gBump .25s ease-out;
+}
+
+.gHudMult{
+  text-align: right;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: rgba(255,181,71,0.12);
+  border: 1px solid rgba(255,181,71,0.35);
+}
+.gHudMult .gHudLabel{ color: rgba(255,214,150,0.85); }
+.gHudMultNum{ font-size: 17px; font-weight: 900; color: #ffd38a; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.gIconBtn{
+  flex: 0 0 auto;
+  padding: 0;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
-  font-size: 14px;
-  font-weight: 950;
-  background: #ffd166;
-  color: #1a1a1a;
+  border-radius: 12px;
+  border: 1px solid var(--g-line);
+  background: var(--g-surface-2);
+  font-size: 18px;
+  transition: background .15s ease;
 }
-.gStep.is-done .gStepNum{ background: #7cdfa5; }
-.gStepTitle{ font-size: 16px; font-weight: 900; }
-.gStepNote{ font-size: 12px; color: rgba(255,255,255,0.65); font-weight: 700; }
-.gStepOk{
+.gIconBtn:hover{ background: rgba(255,255,255,0.16); }
+.gIconBtn svg{ width: 20px; height: 20px; max-width: none; }
+
+.gTimeBar{
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+}
+.gTimeBar i{
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--g-pink), var(--g-gold));
+  transition: width .4s linear;
+}
+.gTimeBar i.is-low{ background: var(--g-red); }
+
+/* ---------- 盤面 ---------- */
+.gBoard{
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.gameCanvas{
+  display: block;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gStage.is-menu .gameCanvas{
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: .5;
+  filter: blur(1px);
+  pointer-events: none;
+}
+
+/* コンボ / FEVER */
+.gCombo{
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255,92,138,0.18);
+  border: 1px solid rgba(255,143,177,0.55);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: gPop .28s cubic-bezier(.2,1.6,.4,1);
+}
+.gCombo b{ font-size: 17px; margin-right: 2px; }
+.gCombo.is-fever{
+  background: linear-gradient(90deg, rgba(255,120,60,0.9), rgba(255,181,71,0.9));
+  border-color: rgba(255,230,170,0.9);
+  color: #2a1200;
+  box-shadow: 0 6px 24px rgba(255,140,60,0.45);
+}
+
+/* カウントダウン */
+.gCountdown{
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(10,10,30,0.15), rgba(10,10,30,0.55));
+}
+.gCountdown span{
+  font-size: clamp(72px, 22vw, 120px);
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 30px rgba(255,92,138,0.8);
+  animation: gCount .6s ease-out;
+}
+.gCountdown small{
+  font-size: 14px;
+  font-weight: 800;
+  color: rgba(255,255,255,0.85);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0,0,0,0.35);
+}
+
+/* =========================================================
+   ○×クイズ
+========================================================= */
+.gQuiz{
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(8,8,22,0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: gFade .2s ease-out;
+}
+.gQuizCard{
+  width: min(520px, 100%);
+  padding: 20px 18px 18px;
+  border-radius: var(--g-radius);
+  background: linear-gradient(180deg, #1d1b3a, #151530);
+  border: 1px solid rgba(164,107,255,0.45);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 40px rgba(164,107,255,0.18);
+  text-align: center;
+  animation: gRise .28s cubic-bezier(.2,1.2,.4,1);
+}
+.gQuizTag{
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(164,107,255,0.2);
+  color: #dcc8ff;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .1em;
+}
+.gQuizQ{
+  margin: 14px 0 18px;
+  font-size: clamp(18px, 4.8vw, 22px);
+  font-weight: 800;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.gQuizBtns{
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gQuizBtn{
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 8px 14px;
+  min-height: 112px;
+  border-radius: 18px;
+  border: 2px solid transparent;
+  transition: transform .12s ease, filter .12s ease, opacity .2s ease;
+}
+.gQuizBtn .mark{ font-size: 44px; font-weight: 900; line-height: 1; }
+.gQuizBtn .lbl{ font-size: 16px; font-weight: 900; }
+.gQuizBtn.is-x{ background: rgba(77,159,255,0.16); border-color: rgba(77,159,255,0.6); color: #cfe4ff; }
+.gQuizBtn.is-o{ background: rgba(255,77,109,0.16); border-color: rgba(255,92,138,0.6); color: #ffd6e0; }
+.gQuizBtn.is-x .mark{ color: var(--g-blue); }
+.gQuizBtn.is-o .mark{ color: var(--g-pink); }
+.gQuizBtn:not(:disabled):hover{ filter: brightness(1.15); }
+.gQuizBtn:not(:disabled):active{ transform: scale(.96); }
+.gQuizBtn:disabled{ opacity: .4; }
+.gQuizBtn.is-picked{ opacity: 1; transform: scale(1.03); }
+.gQuizBtn.is-x.is-picked{ background: rgba(77,159,255,0.32); }
+.gQuizBtn.is-o.is-picked{ background: rgba(255,92,138,0.32); }
+
+.gQuizRule{
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--g-sub);
+  line-height: 1.6;
+}
+.gQuizRule b{ color: var(--g-text); }
+.gQuizResult{
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  display: grid;
+  gap: 2px;
+  animation: gPop .3s cubic-bezier(.2,1.6,.4,1);
+}
+.gQuizResult b{ font-size: 22px; font-weight: 900; }
+.gQuizResult span{ font-size: 13px; font-weight: 800; opacity: .9; }
+.gQuizResult.ok{ background: rgba(70,224,160,0.16); color: #a9ffd8; border: 1px solid rgba(70,224,160,0.5); }
+.gQuizResult.ng{ background: rgba(255,77,109,0.16); color: #ffc2cd; border: 1px solid rgba(255,77,109,0.5); }
+
+/* =========================================================
+   スタート／結果（盤面の中のカード）
+========================================================= */
+.gMenu{
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 14px;
+  align-items: start;
+  padding: 14px;
+}
+.gMenu.is-result{ grid-template-columns: minmax(0, 520px); justify-content: center; }
+
+.gMenuCard{
+  padding: 18px;
+  border-radius: var(--g-radius);
+  background: rgba(16,16,36,0.86);
+  border: 1px solid var(--g-line);
+  box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  min-width: 0;
+}
+.gMenuTop{ display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gBadge{
   font-size: 12px;
   font-weight: 800;
-  color: #b7f7d4;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255,92,138,0.15);
+  color: #ffc2d4;
+  border: 1px solid rgba(255,92,138,0.35);
 }
+.gTitle{
+  margin: 12px 0 14px;
+  font-size: clamp(20px, 5.2vw, 26px);
+  font-weight: 900;
+  line-height: 1.4;
+  letter-spacing: .01em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.gRules{
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.gRules li{
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
+}
+.gRules .ico{
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255,92,138,0.16);
+  color: var(--g-pink-2);
+  font-weight: 900;
+  font-size: 16px;
+}
+.gRules .ico.is-q{ background: rgba(164,107,255,0.2); color: #d4b8ff; }
+.gRules b{ display: block; font-size: 13px; font-weight: 900; line-height: 1.35; }
+.gRules small{ display: block; font-size: 11px; color: var(--g-sub); line-height: 1.4; margin-top: 2px; }
+
+.gField{ margin-bottom: 14px; }
+.gFieldLabel{
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.gFieldLabel span{ font-size: 11px; font-weight: 700; color: var(--g-sub); letter-spacing: 0; }
 
 .gNameRow{
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
+  min-height: 52px;
 }
 .gNameValue{
-  font-size: 18px;
-  font-weight: 950;
-  word-break: break-all;
-}
-.gNameBtns{
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-  flex-wrap: wrap;
-}
-.gNameBtns .gPrimaryBtn{ flex: 1 1 160px; }
-.gNameMsg{ margin-top: 8px; font-size: 13px; font-weight: 800; }
-.gNameMsg.ok{ color: #96ffb4; }
-.gNameMsg.ng{ color: #ffa8a8; }
-
-.gameNameInput{
-  font-size: 16px; /* iPhone で入力時に勝手に拡大されない大きさ */
-  font-weight: 800;
-  min-height: 48px;
-}
-
-/* 主ボタン（決定など） */
-.gPrimaryBtn{
-  min-height: 46px;
-  padding: 10px 16px;
-  border-radius: 14px;
-  border: 0;
-  background: #4f6ee9;
-  color: #fff;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 900;
-  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gNameEdit{ display: flex; gap: 8px; }
+.gInput{
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: var(--g-radius-sm);
+  border: 1px solid var(--g-line-2);
+  background: rgba(0,0,0,0.25);
+  color: var(--g-text);
+  font-size: 16px; /* iOS のズーム防止 */
+  font-weight: 700;
+}
+.gInput::placeholder{ color: rgba(255,255,255,0.35); }
+.gInput:focus{ border-color: var(--g-pink-2); outline: none; box-shadow: 0 0 0 3px rgba(255,92,138,0.25); }
+.gNameMsg{ margin-top: 8px; font-size: 13px; font-weight: 800; }
+.gNameMsg.ok{ color: #9dffd0; }
+.gNameMsg.ng{ color: #ffb3c0; }
+
+.gChip{
+  font-size: 11px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.gChip.ok{ background: rgba(70,224,160,0.16); color: #9dffd0; border: 1px solid rgba(70,224,160,0.4); }
+
+/* 難易度（セグメント） */
+.gSeg{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--g-line);
+}
+.gSegBtn{
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 9px 4px;
+  min-height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--g-sub);
+  transition: background .15s ease, color .15s ease;
+}
+.gSegBtn b{ font-size: 15px; font-weight: 900; }
+.gSegBtn small{ font-size: 10px; font-weight: 800; letter-spacing: .12em; opacity: .8; }
+.gSegBtn:hover{ color: var(--g-text); }
+.gSegBtn.on{ color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.3); }
+.gSegBtn.on.diff-easy{ background: linear-gradient(180deg, #2fbf8f, #1f9a72); }
+.gSegBtn.on.diff-normal{ background: linear-gradient(180deg, #4d8dff, #3566d6); }
+.gSegBtn.on.diff-hard{ background: linear-gradient(180deg, #ff5c8a, #d63a68); }
+.gDiffDesc{ margin-top: 8px; font-size: 12.5px; color: var(--g-sub); line-height: 1.6; }
+
+/* ボタン */
+.gStartBtn{
+  width: 100%;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ff7aa0, #ff4d7d);
+  color: #fff !important;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: .06em;
+  box-shadow: 0 12px 30px rgba(255,77,125,0.4), inset 0 1px 0 rgba(255,255,255,0.35);
+  transition: transform .12s ease, filter .12s ease, box-shadow .12s ease;
+}
+.gStartBtn .play{ font-size: 15px; }
+.gStartBtn:not(:disabled):hover{ filter: brightness(1.06); transform: translateY(-1px); }
+.gStartBtn:not(:disabled):active{ transform: translateY(1px) scale(.99); box-shadow: 0 6px 16px rgba(255,77,125,0.35); }
+.gStartBtn:disabled{ background: rgba(255,255,255,0.12); box-shadow: none; color: rgba(255,255,255,0.5) !important; }
+
+.gPrimaryBtn{
+  flex: 0 0 auto;
+  min-width: 76px;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: var(--g-pink);
+  color: #fff;
+  font-weight: 900;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
-.gPrimaryBtn:hover{ background: #5d7bf0; }
-.gPrimaryBtn:disabled{ opacity: .6; cursor: default; }
+.gPrimaryBtn:disabled{ opacity: .6; }
 
-/* 小さめの補助ボタン（変更・キャンセル・コピーなど） */
-.gSmallBtn{
-  min-height: 44px;
-  padding: 8px 16px;
+.gGhostBtn{
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
   border-radius: 12px;
-  border: 1px solid rgba(255,255,255,0.22);
-  background: rgba(255,255,255,0.08);
-  color: #fff;
+  border: 1px solid var(--g-line-2);
+  background: var(--g-surface-2);
   font-size: 14px;
   font-weight: 800;
-  cursor: pointer;
+  transition: background .15s ease;
 }
-.gSmallBtn:hover{ background: rgba(255,255,255,0.14); }
-.gSmallBtn.wide{ width: 100%; }
+.gGhostBtn:hover{ background: rgba(255,255,255,0.16); }
+.gGhostBtn.wide{ width: 100%; min-height: 48px; }
 
-/* 難易度ボタン */
-.gDiffRow{
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.diffBtn{
-  min-width: 0;
-  max-width: none;
-  min-height: 56px;
-  padding: 8px 6px;
-  border-radius: 14px;
-  display: grid;
-  gap: 2px;
-  place-items: center;
-  border: 2px solid rgba(255,255,255,0.14);
-  background: rgba(255,255,255,0.05);
-  color: rgba(255,255,255,0.85);
-}
-.diffBtn .diffEn{ font-size: 15px; font-weight: 950; letter-spacing: .04em; }
-.diffBtn .diffJa{ font-size: 11.5px; font-weight: 800; opacity: .8; }
-.diffBtn.on{ color: #fff; }
-.diffBtn.diff-easy.on{ background: rgba(46, 196, 182, 0.28); border-color: #2ec4b6; }
-.diffBtn.diff-normal.on{ background: rgba(255, 183, 3, 0.24); border-color: #ffb703; }
-.diffBtn.diff-hard.on{ background: rgba(255, 77, 109, 0.26); border-color: #ff4d6d; }
-.diffBtn.on .diffJa{ opacity: 1; }
-.diffDesc{ font-size: 13px; margin: 10px 0 0; color: rgba(255,255,255,0.8); }
-
-/* START（いちばん目立つボタン） */
-.gStartBtn{
-  width: 100%;
-  min-height: 54px;
-  padding: 12px 16px;
-  border-radius: 16px;
+.gLinkBtn{
   border: 0;
-  background: linear-gradient(180deg, #ff6b8b, #e8456a);
-  color: #fff;
-  font-size: 18px;
-  font-weight: 950;
+  background: none;
+  padding: 0;
+  margin-left: 6px;
+  color: var(--g-pink-2) !important;
+  font-weight: 900;
+  text-decoration: underline;
+}
+
+.gHint{ margin-top: 10px; font-size: 12.5px; text-align: center; color: var(--g-sub); }
+.gHint.warn{ color: #ffd38a; font-weight: 800; }
+
+/* ランキング（スタート画面の右） */
+.gMenuSide{ min-width: 0; }
+.gRankCard{
+  border-radius: var(--g-radius);
+  background: rgba(16,16,36,0.86);
+  border: 1px solid var(--g-line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+.gRankHead{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+.gRankTitle{ font-size: 14px; font-weight: 900; }
+.gRankTitle::before{ content: "🏆 "; }
+.gRankSub{ font-size: 11px; font-weight: 800; color: var(--g-sub); }
+.gRankErr, .gRankEmpty{ padding: 10px 16px 16px; font-size: 13px; color: var(--g-sub); }
+.gRankErr{ color: #ffb3c0; }
+.gRankTableWrap{ padding: 0 10px 12px; }
+.gRankTable{ width: 100%; border-collapse: separate; border-spacing: 0 6px; }
+.gRankTable thead{ display: none; }
+.gRankTable td{
+  padding: 9px 8px;
+  background: var(--g-surface);
+  font-size: 14px;
+}
+.gRankTable td:first-child{ border-radius: 10px 0 0 10px; }
+.gRankTable td:last-child{ border-radius: 0 10px 10px 0; }
+.gRankNum{ width: 34px; text-align: center; font-weight: 900; }
+.gRankTable tr:nth-child(1) .gRankNum{ color: #ffd36b; }
+.gRankTable tr:nth-child(2) .gRankNum{ color: #d9e1f2; }
+.gRankTable tr:nth-child(3) .gRankNum{ color: #f0a875; }
+.gRankName{ font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; width: 100%; }
+.gRankScore{ text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- 結果 ---------- */
+.gResult{ text-align: center; animation: gRise .35s cubic-bezier(.2,1.2,.4,1); }
+.gResultReason{ font-size: 13px; font-weight: 800; color: var(--g-sub); }
+.gResultTitle{
+  margin-top: 2px;
+  font-size: clamp(30px, 8vw, 40px);
+  font-weight: 900;
   letter-spacing: .06em;
-  cursor: pointer;
-  box-shadow: 0 8px 22px rgba(232, 69, 106, 0.35);
-  transition: transform 120ms ease, filter 120ms ease;
-}
-.gStartBtn:hover{ filter: brightness(1.06); transform: translateY(-1px); }
-.gStartBtn:active{ transform: translateY(0); }
-.gStartBtn:disabled{
-  background: rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.55);
-  box-shadow: none;
-  cursor: not-allowed;
-  transform: none;
-  filter: none;
-}
-
-.overlayHint{ font-size: 13px; opacity: .8; }
-.overlayHint.warn{ color: #ffd166; opacity: 1; font-weight: 800; }
-
-/* スマホではスタート画面のミニランキングを出さない（下にTOP50がある） */
-@media (max-width: 700px){
-  .gStartRight{ display: none; }
-  .gRankCard{ min-height: 0; }
-}
-
-/* --- HUD --- */
-.hudLabel{
-  font-size: .72em;
-  font-weight: 800;
-  opacity: .75;
-  margin-right: 4px;
-}
-.hudUnit{ font-size: .75em; margin-left: 2px; opacity: .8; }
-.hudTime, .hudScore, .hudMult{ font-variant-numeric: tabular-nums; }
-.hudTime.is-low{
-  background: rgba(255, 77, 109, 0.32);
-  border-color: rgba(255, 120, 140, 0.85);
-  color: #fff;
-  animation: timeLowPulse 1s ease-in-out infinite;
-}
-@keyframes timeLowPulse{
-  0%, 100%{ transform: scale(1); }
-  50%{ transform: scale(1.08); }
-}
-.hudMute{ min-width: 44px; min-height: 36px; }
-@media (max-width: 700px){
-  .hudBar .hudDiff{ font-size: 12px; padding: 4px 9px; }
-  .hudBar .hudTime{ font-size: 15px; font-weight: 900; }
-  .hudBar .hudScore{ font-size: 20px; }
-  .hudBar .hudMult{ font-size: 15px; }
-  .hudBar .hudCombo{ font-size: 13px; }
-  .hudBar .hudMute{ min-width: 44px; min-height: 36px; }
-}
-@media (prefers-reduced-motion: reduce){
-  .hudTime.is-low, .hudCombo.is-fever{ animation: none; }
-}
-
-/* --- クイズ --- */
-.quizLegendO, .quizLegendX{ font-size: 14px; padding: 8px 14px; }
-.gQuizRule{
-  margin: 10px 0 14px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 700;
-  color: rgba(255,255,255,0.8);
-  line-height: 1.6;
-}
-.gQuizRule b{ color: #fff; }
-
-/* --- 結果画面 --- */
-.gResultCard{ text-align: center; max-width: 460px; }
-.gResultReason{
-  font-size: 13px;
-  font-weight: 800;
-  color: rgba(255,255,255,0.7);
-  margin-bottom: 2px;
+  background: linear-gradient(90deg, #ff8fb1, #ffd38a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .gResultScore{
-  margin: 4px auto 12px;
-  padding: 12px;
-  border-radius: 16px;
-  background: rgba(255,255,255,0.07);
-  border: 1px solid rgba(255,255,255,0.12);
+  margin: 14px 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
 }
-.gResultScoreLabel{ font-size: 12px; font-weight: 800; color: rgba(255,255,255,0.7); }
-.gResultScoreValue{
-  font-size: 40px;
-  font-weight: 950;
-  line-height: 1.2;
+.gResultScore small{ display: block; font-size: 12px; font-weight: 800; color: var(--g-sub); }
+.gResultScore b{
+  display: block;
+  font-size: clamp(44px, 13vw, 60px);
+  font-weight: 900;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .02em;
 }
-.gResultNote{
+
+.gNote{
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255,255,255,0.06);
-  font-size: 14px;
-  font-weight: 700;
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
+  font-size: 13px;
   line-height: 1.6;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
-  gap: 6px 8px;
+  justify-content: center;
+  gap: 6px;
 }
-.gResultNote.ng{ background: rgba(255, 90, 90, 0.16); color: #ffc4c4; }
-.gLinkBtn{
-  background: none;
-  border: 0;
-  padding: 6px 4px;
-  min-height: 36px;
-  color: #a7c7ff;
-  font-weight: 900;
-  text-decoration: underline;
-  cursor: pointer;
-  font-size: 14px;
-}
-.gGotWrap{ margin: 0 0 12px; }
-.gGotTitle{ font-size: 20px; color: #ffd166; }
-.gGotName{ font-size: 15px; font-weight: 800; color: #fff; }
-.gGotCodeHint{ font-size: 12.5px; }
-.gNextReward{
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px dashed rgba(255, 209, 102, 0.55);
-  font-size: 14px;
-  font-weight: 800;
-}
-.gNextReward b{ color: #ffd166; font-size: 18px; }
-.gNextRewardName{ margin-top: 2px; font-size: 12.5px; color: rgba(255,255,255,0.75); word-break: break-word; }
-.gResultBtns{ display: grid; gap: 10px; }
+.gNote.ng{ background: rgba(255,77,109,0.12); border-color: rgba(255,77,109,0.4); color: #ffc2cd; }
 
-/* --- 読み込み失敗 --- */
-.gLoadErr{
-  padding: 12px;
-  border-radius: 14px;
-  background: rgba(255, 90, 90, 0.12);
-  border: 1px solid rgba(255, 90, 90, 0.35);
+.gGot{
   display: grid;
   gap: 10px;
-  justify-items: start;
+  margin-bottom: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255,181,71,0.16), rgba(255,92,138,0.10));
+  border: 1px solid rgba(255,181,71,0.45);
 }
-.gLoadErrText{ font-size: 14px; font-weight: 700; color: #ffd0d0; line-height: 1.6; }
-.gRetryBtn{
-  min-height: 44px;
-  padding: 8px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(255,255,255,0.25);
-  background: rgba(255,255,255,0.10);
-  color: #fff;
-  font-weight: 900;
-  font-size: 14px;
-  cursor: pointer;
+.gGotTitle{ font-size: 18px; font-weight: 900; }
+.gGotName{ font-size: 14px; font-weight: 800; }
+.gGotCode{ display: grid; justify-items: center; gap: 6px; }
+.gGotCode small{ font-size: 11.5px; color: var(--g-sub); }
+.gGotCode b{
+  font-size: 22px;
+  letter-spacing: .12em;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(0,0,0,0.3);
+  border: 1px dashed rgba(255,255,255,0.3);
 }
-.gRetryBtn:hover{ background: rgba(255,255,255,0.16); }
+.gGotHint{ font-size: 12px; color: var(--g-sub); }
 
-/* --- 報酬一覧 --- */
-.gRewardList{ list-style: none; padding-left: 0; }
+.gNext{
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
+  text-align: left;
+}
+.gNextHead{ font-size: 13px; font-weight: 800; }
+.gNextHead b{ color: #ffd38a; font-size: 16px; }
+.gNextBar{ margin: 8px 0 6px; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.gNextBar i{ display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--g-pink), var(--g-gold)); }
+.gNextName{ font-size: 12px; color: var(--g-sub); }
+
+.gResultBtns{ display: grid; gap: 8px; }
+
+/* =========================================================
+   下のセクション
+========================================================= */
+.gBelow{ display: grid; gap: 14px; margin-top: 16px; }
+
+.gSectionCard{
+  padding: 16px;
+  border-radius: var(--g-radius);
+  background: var(--g-surface);
+  border: 1px solid var(--g-line);
+}
+.gSectionHead{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.gSectionTitle{ font-size: 17px; font-weight: 900; }
+.gSectionSub{ font-size: 12px; color: var(--g-sub); }
+.gSectionInfo{ font-size: 13px; color: var(--g-sub); padding: 6px 0; }
+
+.gRewardList{ list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gRewardItemBtn{
-  min-height: 56px;
+  width: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--g-radius-sm);
+  border: 1px solid var(--g-line);
+  background: rgba(255,255,255,0.03);
+  text-align: left;
+  transition: background .15s ease, border-color .15s ease;
 }
+.gRewardItemBtn:hover{ background: rgba(255,255,255,0.07); border-color: var(--g-line-2); }
 .gRewardPts{
+  min-width: 76px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255,181,71,0.14);
+  color: #ffd38a;
   font-size: 12px;
   font-weight: 800;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: rgba(255, 209, 102, 0.16);
-  color: #ffe3a3;
+  text-align: center;
   white-space: nowrap;
 }
-.gRewardPts b{ font-size: 16px; color: #ffd166; }
+.gRewardPts b{ font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .gRewardBody{ display: grid; gap: 4px; min-width: 0; }
-.gRewardTitle{ font-size: 15px; font-weight: 900; word-break: break-word; }
+.gRewardTitle{ font-size: 15px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gRewardMeta{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.gRewardMeta .gRewardDiff{ margin: 0; }
-.gRewardStore{ font-size: 12px; color: rgba(255,255,255,0.65); font-weight: 700; }
-.gRewardArrow{ font-size: 22px; opacity: .6; }
+.gRewardDiff{
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--g-surface-2);
+  color: var(--g-sub);
+}
+.gRewardOut{ background: rgba(255,77,109,0.16); color: #ffb3c0; }
+.gRewardStore{ font-size: 12px; color: var(--g-sub); }
+.gRewardArrow{ font-size: 22px; color: var(--g-sub); }
 
-/* --- 遊び方 --- */
-.gHowto .step{ align-items: start; }
-.gHowto .t{ font-size: 14px; font-weight: 600; line-height: 1.65; }
-.gHowto .t b{ display: block; font-size: 15px; font-weight: 900; margin-bottom: 2px; }
+.gHowto{ display: grid; gap: 8px; }
+.gHowto .step{
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--g-radius-sm);
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--g-line);
+}
+.gHowto .n{
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255,92,138,0.18);
+  color: var(--g-pink-2);
+  font-weight: 900;
+}
+.gHowto .t{ font-size: 13.5px; line-height: 1.7; color: rgba(232,234,255,0.82); }
+.gHowto .t b{ display: block; color: var(--g-text); font-size: 14.5px; margin-bottom: 2px; }
 
-/* --- 下のセクション文字を少し大きく --- */
-.gSectionSub{ font-size: 13px; opacity: .8; }
-.gSectionInfo{ font-size: 14px; }
-.gRank50Table th, .gRank50Table td{ font-size: 14px; }
+.gRank50Wrap{ overflow-x: auto; }
+.gRank50Table{ width: 100%; border-collapse: collapse; font-size: 14px; }
+.gRank50Table th, .gRank50Table td{ padding: 10px 8px; border-bottom: 1px solid var(--g-line); text-align: left; }
+.gRank50Table th{ font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--g-sub); }
+.gRank50Table tbody tr:hover td{ background: rgba(255,255,255,0.03); }
+.gRank50Table td.num{ width: 48px; font-weight: 900; color: var(--g-sub); }
+.gRank50Table tr:nth-child(1) td.num{ color: #ffd36b; }
+.gRank50Table tr:nth-child(2) td.num{ color: #d9e1f2; }
+.gRank50Table tr:nth-child(3) td.num{ color: #f0a875; }
+.gRank50Table td.name{ font-weight: 800; }
+.gRank50Table td.score{ text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
+.gRank50Table th:nth-child(3){ text-align: right; }
+.gRank50Table td.diff{ width: 84px; font-size: 11px; font-weight: 900; color: var(--g-sub); }
+
+.gLoadErr{
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255,77,109,0.1);
+  border: 1px solid rgba(255,77,109,0.35);
+}
+.gLoadErrText{ font-size: 13.5px; font-weight: 700; color: #ffc2cd; line-height: 1.6; }
+.gRetryBtn{
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--g-line-2);
+  background: var(--g-surface-2);
+  font-weight: 800;
+}
+
+/* =========================================================
+   スマホ
+========================================================= */
+@media (max-width: 720px){
+  .gameMain{ padding-top: 8px; }
+  .gMenu{ grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
+  .gMenu.is-result{ grid-template-columns: minmax(0, 1fr); }
+  .gMenuCard{ padding: 16px 14px; }
+  .gHud{ gap: 8px; padding: 8px 10px 12px; }
+  .gHudScoreNum{ font-size: 24px; }
+  .gIconBtn{ width: 38px; height: 38px; }
+}
 @media (max-width: 520px){
-  /* TOP50 は横スクロールなしで収める */
-  .gRank50Table{ min-width: 0; }
-  .gRank50Table th, .gRank50Table td{ padding: 10px 8px; }
-  .gRank50Table td.num{ width: 40px; }
-  .gRank50Table td.diff{ width: 70px; font-size: 12px; }
-  .gRank50Table td.name{ max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* スマホ：スタートボタンまでスクロールせずに届くように詰める */
+  .gTitle{ margin: 10px 0 12px; font-size: 19px; }
+  .gRules{ gap: 6px; margin-bottom: 12px; }
+  .gRules li{ grid-template-columns: auto; padding: 8px 4px; gap: 4px; }
+  .gRules .ico{ width: 26px; height: 26px; font-size: 13px; border-radius: 8px; }
+  .gRules b{ font-size: 11.5px; }
+  .gRules small{ display: none; }
+  .gField{ margin-bottom: 12px; }
+  .gFieldLabel{ margin-bottom: 6px; }
+  .gNameRow{ min-height: 46px; padding: 5px 6px 5px 12px; }
+  .gNameValue{ font-size: 16px; }
+  .gSegBtn{ min-height: 46px; padding: 6px 4px; }
+  .gDiffDesc{ font-size: 12px; margin-top: 6px; }
+  .gStartBtn{ min-height: 54px; }
+}
+@media (max-width: 380px){
+  .gHudTime{ min-width: 56px; padding: 6px 10px; }
+  .gHudMult{ padding: 5px 8px; }
 }
 
-/* ✅ スマホ：スタート画面・結果画面は盤面の中でスクロールさせず、
-   カードの高さぶんだけ枠を伸ばす（START などのボタンが隠れない）。
-   canvas は absolute（top:auto＝元の位置のまま）にして後ろに残す。 */
-.canvasShell.is-flow .gameCanvas{ position: absolute; left: 0; top: 0; }
-.canvasShell.is-flow .overlay.is-flow{
-  position: relative;
-  inset: auto;
-  min-height: 60svh;
-}
-.overlay.is-flow .overlayCard{
-  max-height: none;
-  overflow: visible;
-}
-@media (max-width: 700px){
-  .canvasShell.is-flow .hudBar{ display: none; }
-}
+/* =========================================================
+   アニメーション
+========================================================= */
+@keyframes gPulse{ 0%,100%{ transform: scale(1); } 50%{ transform: scale(1.06); } }
+@keyframes gBump{ 0%{ transform: scale(1.18); } 100%{ transform: scale(1); } }
+@keyframes gPop{ 0%{ transform: translateX(var(--tx, 0)) scale(.6); opacity: 0; } 100%{ transform: translateX(var(--tx, 0)) scale(1); opacity: 1; } }
+@keyframes gCount{ 0%{ transform: scale(1.6); opacity: 0; } 40%{ opacity: 1; } 100%{ transform: scale(1); opacity: 1; } }
+@keyframes gFade{ from{ opacity: 0; } to{ opacity: 1; } }
+@keyframes gRise{ from{ transform: translateY(14px); opacity: 0; } to{ transform: translateY(0); opacity: 1; } }
+.gCombo{ --tx: -50%; }
 
-/* スマホ：COMBO 表示が切れないように詰める */
-@media (max-width: 700px){
-  .hudBar{ gap: 6px; }
-  .hudBar .hudCombo{ font-size: 12px; padding: 4px 8px; text-overflow: clip; }
-  .hudBar .hudTime .hudLabel{ margin-right: 2px; }
-  .hudBar .hudMute{ min-width: 40px; padding: 4px 6px; }
+@media (prefers-reduced-motion: reduce){
+  .gamePage *{ animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
