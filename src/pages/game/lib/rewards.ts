@@ -69,7 +69,8 @@ export type PointClaim =
 export async function claimPoints(rewardId: string, deviceId: string): Promise<PointClaim> {
   try {
     const { data, error } = await supabase.rpc("arcade_claim_points", { p_reward_id: rewardId, p_device_id: deviceId });
-    if (error) return { ok: false, error: error.message };
+    // ログインしていない人は、データベース側で呼び出し自体が断られる（42501）
+    if (error) return { ok: false, error: error.code === "42501" ? "LOGIN_REQUIRED" : error.message };
     return (data as PointClaim | null) ?? { ok: false, error: "no data" };
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
