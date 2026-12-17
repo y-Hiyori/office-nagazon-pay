@@ -22,8 +22,8 @@ export const FIXED_SLIDES: FixedSlide[] = [
   {
     id: "game",
     tag: "GAME",
-    title: "がん細胞キラー",
-    desc: "がん細胞をやっつけて、クーポンをゲットしよう！",
+    title: "NAGAZON ARCADE",
+    desc: "2つのゲームで遊んで、クーポンをゲットしよう！",
     icon: "🎮",
     link: "/game",
     buttonText: "プレイする",
