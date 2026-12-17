@@ -10,8 +10,9 @@ import { formatSerial } from "../../lib/surveys";
 import * as audio from "./engine/audio.js";
 import { GAME_KINDS, GAME_LABEL, REWARD_TARGET_LABEL, type GameKind } from "./lib/arcadeApi";
 import { readBest } from "./lib/best";
-import { getOrCreateDeviceId } from "./lib/guestName";
-import { claimPoints, isEnded, isStarted, type PointClaim, type RewardRow as BaseRow } from "./lib/rewards";
+import { getMemberName } from "./lib/displayName";
+import { getOrCreateDeviceId, getSavedGuestName } from "./lib/guestName";
+import { claimCoupon, claimPoints, isEnded, isStarted, type PointClaim, type RewardRow as BaseRow } from "./lib/rewards";
 import GameArt from "./ui/GameArt";
 import "./RewardDetail.css";
 
@@ -59,6 +60,7 @@ export default function RewardDetail() {
   const [got, setGot] = useState<Got>({ s: "checking" });
   const [tries, setTries] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [claim, setClaim] = useState<"" | "busy" | "failed" | "refused">("");
 
   useEffect(() => {
     let alive = true;
@@ -85,7 +87,17 @@ export default function RewardDetail() {
   const retry = () => {
     setReward(null);
     setGot({ s: "checking" });
+    setClaim("");
     setTries((n) => n + 1);
+  };
+
+  const take = async (r: Reward, kind: GameKind) => {
+    setClaim("busy");
+    const name = (await getMemberName().catch(() => null)) ?? getSavedGuestName() ?? "Guest";
+    const c = await claimCoupon(r.id, kind, readBest(kind), getOrCreateDeviceId(), name);
+    if (typeof c === "object") setGot({ s: "coupon", token: c.token, code: (c.coupon_code ?? "").trim() });
+    else if (c === "already") setGot(await checkGot(r));
+    setClaim(c === "failed" || c === "refused" ? c : "");
   };
 
   const copy = async (code: string) => {
@@ -179,6 +191,7 @@ export default function RewardDetail() {
     const best = readBest(kind);
     const reached = best >= need;
     const login = err === "LOGIN_REQUIRED";
+    const canTake = reached && r.display_mode !== "points";
     return (
       <>
         <div className="rdMeter">
@@ -196,6 +209,10 @@ export default function RewardDetail() {
           <button type="button" className="rdGo" onClick={() => nav("/login")}>
             ログインして受け取る
           </button>
+        ) : canTake ? (
+          <button type="button" className="rdGo" disabled={claim === "busy"} onClick={() => void take(r, kind)}>
+            {claim === "busy" ? "受け取っています…" : "獲得する"}
+          </button>
         ) : (
           <button
             type="button"
@@ -208,14 +225,20 @@ export default function RewardDetail() {
             {GAME_LABEL[kind]}で遊ぶ
           </button>
         )}
-        <p className="rdNote">
-          {login
-            ? reached
-              ? "この端末の記録は、ログインしても引き継がれます。"
-              : "ポイントの受け取りにはログインが必要です。"
-            : reached
-              ? `もう一度 ${fmt(need)}点以上を出すと受け取れます。`
-              : `1回のゲームで ${fmt(need)}点以上を出すと、その場で受け取れます。`}
+        <p className="rdNote" role={claim === "failed" || claim === "refused" ? "alert" : undefined}>
+          {claim === "failed"
+            ? "受け取れませんでした。電波の良いところで、もう一度押してください。"
+            : claim === "refused"
+              ? "この報酬は、今は受け取れません。配布が終わった可能性があります。"
+              : canTake
+                ? "ボタンを押すと受け取れます。"
+                : login
+                  ? reached
+                    ? "この端末の記録は、ログインしても引き継がれます。"
+                    : "ポイントの受け取りにはログインが必要です。"
+                  : reached
+                    ? `もう一度 ${fmt(need)}点以上を出すと受け取れます。`
+                    : `1回のゲームで ${fmt(need)}点以上を出すと、その場で受け取れます。`}
         </p>
       </>
     );

@@ -1,169 +1,124 @@
 // src/pages/game/CouponsList.tsx
-import { useEffect, useMemo, useState } from "react";
+// 獲得クーポンの一覧。1枚ずつ、報酬詳細と同じチケットの形で見せる。
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import SiteHeader from "../../components/SiteHeader";
 import SiteFooter from "../../components/SiteFooter";
+import SiteHeader from "../../components/SiteHeader";
+import { GAME_KINDS, REWARD_TARGET_LABEL } from "./lib/arcadeApi";
+import { getCouponStatus, type CouponStatusResult } from "./lib/couponApi";
+import { readCoupons } from "./lib/rewards";
+import GameArt from "./ui/GameArt";
+import "./RewardDetail.css";
 import "./CouponsList.css";
 
-type IssuedCouponView = {
-  token: string;
-  redeem_url: string;
-  qr_png_base64: string | null;
-  qr_svg: string | null;
-  expires_at: string | null;
-
-  coupon_title: string | null;
-  store_name: string | null;
-  product_name: string | null;
-  description: string | null;
-  score_threshold: number | null;
-  coupon_code?: string | null;
-  display_mode?: string | null;
-
-  user_name?: string | null;
-  is_guest?: boolean | null;
-};
-
-const STORAGE_KEY_ARRAY = "game_last_coupons_v1";
-const STORAGE_KEY_SINGLE = "game_last_coupon_v1";
-
-function safeParseArray(raw: string | null): IssuedCouponView[] {
-  if (!raw) return [];
-  try {
-    const v = JSON.parse(raw);
-    if (!Array.isArray(v)) return [];
-    return v.filter((x) => x && typeof x.token === "string") as IssuedCouponView[];
-  } catch {
-    return [];
-  }
-}
-
-function safeParseSingle(raw: string | null): IssuedCouponView | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as IssuedCouponView;
-    if (!v || typeof v.token !== "string") return null;
-    return v;
-  } catch {
-    return null;
-  }
-}
-
-function formatDateTime(s?: string | null) {
-  if (!s) return "（未設定）";
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) return String(s);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}`;
+function until(s?: string | null) {
+  const d = s ? new Date(s) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")} まで`;
 }
 
 export default function CouponsList() {
   const nav = useNavigate();
-  const [rows, setRows] = useState<IssuedCouponView[]>([]);
+  const [rows] = useState(readCoupons);
+  const [status, setStatus] = useState<Record<string, CouponStatusResult>>({});
+  const [copied, setCopied] = useState("");
 
+  // 受け取り済みかどうかと、どのゲームの景品かは、サーバーの記録で確かめる
   useEffect(() => {
-    // ✅ まず配列（複数）を読む
-    const arr = safeParseArray(sessionStorage.getItem(STORAGE_KEY_ARRAY));
-    if (arr.length > 0) {
-      setRows(arr);
-      return;
-    }
-    // ✅ 互換：単体キーしか無い場合も表示できるように
-    const one = safeParseSingle(sessionStorage.getItem(STORAGE_KEY_SINGLE));
-    if (one) setRows([one]);
-  }, []);
+    let alive = true;
+    for (const c of rows)
+      void getCouponStatus(c.token).then((s) => {
+        if (alive) setStatus((m) => ({ ...m, [c.token]: s }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [rows]);
 
-  const title = useMemo(() => {
-    if (rows.length === 0) return "獲得クーポン";
-    return `獲得クーポン（${rows.length}枚）`;
-  }, [rows.length]);
+  const copy = async (token: string, code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(token);
+      window.setTimeout(() => setCopied(""), 1500);
+    } catch {
+      // コピーできなくても、コードは画面に出ている
+    }
+  };
 
   return (
-    <div className="couponsListPage">
+    <div className="rdPage">
       <SiteHeader />
+      <main className="rdMain clMain">
+        <button type="button" className="rdBack" onClick={() => nav("/game")}>
+          <span aria-hidden="true">‹</span> ゲームへ戻る
+        </button>
+        <header className="clHead">
+          <h1>獲得クーポン</h1>
+          {rows.length > 0 ? <span>{rows.length}枚</span> : null}
+        </header>
 
-      <main className="couponsListMain">
-        <div className="couponsListWrap">
-          <div className="couponsListCard">
-            <div className="couponsListHead">
-              <div className="couponsListTitle">🎫 {title}</div>
-              <div className="couponsListSub">
-                それぞれタップで詳細（QR表示）へ移動できます
-              </div>
-            </div>
-
-            <div className="couponsListBody">
-              {rows.length === 0 ? (
-                <div className="couponsEmpty">
-                  まだ獲得クーポンがありません。
-                </div>
-              ) : (
-                <div className="couponsGrid">
-                  {rows.map((c) => (
-                    <button
-                      key={c.token}
-                      type="button"
-                      className="couponItem"
-                      onClick={() => nav(`/game/coupon?token=${encodeURIComponent(c.token)}`)}
-                    >
-                      <div className="couponItemTop">
-                        <div className="couponItemTitle">
-                          {c.coupon_title?.trim() || "クーポン"}
-                        </div>
-                        <div className="couponItemBadge">
-                          {typeof c.score_threshold === "number"
-                            ? `${c.score_threshold}点`
-                            : "報酬"}
-                        </div>
-                      </div>
-
-                      <div className="couponItemMeta">
-                        <div className="m">
-                          <span className="k">店舗</span>
-                          <span className="v">{c.store_name?.trim() || "（未設定）"}</span>
-                        </div>
-                        {c.product_name?.trim() ? (
-                          <div className="m">
-                            <span className="k">商品</span>
-                            <span className="v">{c.product_name.trim()}</span>
-                          </div>
-                        ) : null}
-                        <div className="m">
-                          <span className="k">期限</span>
-                          <span className="v">{formatDateTime(c.expires_at)}</span>
-                        </div>
-                        {(c.display_mode ?? "qr") === "code" && c.coupon_code?.trim() ? (
-                          <div className="m">
-                            <span className="k">コード</span>
-                            <span className="v couponCodeMono">{c.coupon_code.trim()}</span>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {c.user_name?.trim() ? (
-                        <div className="couponItemWho">
-                          使用者：{c.user_name}
-                        </div>
-                      ) : null}
-
-                      <div className="couponItemHint">タップして開く →</div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="couponsListBtns">
-              <button type="button" className="clBtn ghost" onClick={() => nav("/game")}>
-                ゲームへ戻る
-              </button>
-            </div>
+        {rows.length === 0 ? (
+          <div className="rdInfo clEmpty">
+            <h2>まだクーポンがありません</h2>
+            <p>ゲームで目標の点数を出すと、ここにクーポンが届きます。</p>
+            <button type="button" className="rdGo" onClick={() => nav("/game")}>
+              ゲームで遊ぶ
+            </button>
           </div>
-        </div>
-      </main>
+        ) : null}
 
+        <ul className="clList">
+          {rows.map((c) => {
+            const s = status[c.token];
+            const found = s?.ok && s.found ? s : null;
+            const r = found?.reward;
+            const kind = GAME_KINDS.find((k) => k === r?.difficulty);
+            const code = (r?.coupon_code ?? c.coupon_code ?? "").trim();
+            const isCode = (r?.display_mode ?? c.display_mode) === "code" && code !== "";
+            const used = !!found && (found.used || !!found.used_confirmed_at);
+            const limit = until(c.expires_at ?? r?.valid_to);
+            const sub = [r?.store_name ?? c.store_name, r?.product_name ?? c.product_name].filter((v) => v?.trim()).join("・");
+            const open = () => nav(`/game/coupon?token=${encodeURIComponent(c.token)}`);
+            return (
+              <li key={c.token} className={`rdTicket clTicket is-${kind ?? "old"}${used ? " is-used" : ""}`}>
+                <div className={`rdPrize clPrize${s && !kind ? " no-art" : ""}`}>
+                  {s && !kind ? null : <div className="rdTop clArt">{kind ? <GameArt kind={kind} /> : null}</div>}
+                  <div className="clText">
+                    {kind ? <span className="clGame">{REWARD_TARGET_LABEL[kind]}</span> : null}
+                    <h2>{(r?.coupon_title ?? c.coupon_title)?.trim() || "クーポン"}</h2>
+                    {sub ? <p>{sub}</p> : null}
+                    {limit ? <p>{limit}</p> : null}
+                  </div>
+                </div>
+                <div className="rdStub clStub">
+                  {isCode ? (
+                    <>
+                      <code className="rdCode">{code}</code>
+                      <button type="button" className="rdGo" onClick={() => void copy(c.token, code)}>
+                        {copied === c.token ? "コピーしました" : "コードをコピー"}
+                      </button>
+                      <button type="button" className="clMore" onClick={open}>
+                        くわしく見る
+                      </button>
+                    </>
+                  ) : used ? (
+                    <>
+                      <p className="rdDone">受け取り済み</p>
+                      <button type="button" className="clMore" onClick={open}>
+                        くわしく見る
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="rdGo" onClick={open}>
+                      QRコードを表示する
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </main>
       <SiteFooter />
     </div>
   );

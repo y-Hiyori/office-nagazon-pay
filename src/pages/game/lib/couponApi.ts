@@ -17,6 +17,9 @@ export type CouponStatusResult =
         description: string | null;
         valid_from: string | null;
         valid_to: string | null;
+        difficulty?: string | null;
+        coupon_code?: string | null;
+        display_mode?: string | null;
       } | null;
     }
   | { ok: true; found: false }
